@@ -147,15 +147,18 @@ test('rangeExpressions', () => {
 });
 
 const plain = s => s.replace(/\s/g, ' '); // ICU writes a narrow no-break space before AM/PM
+// Newer ICU (Node 22 on GitHub's runners) writes "1 – 31 October 2026" where Node 22.12 writes "1–31 October 2026";
+// both are right, so the spaces round a range's dash are not compared.
+const range = s => plain(s).replace(/ *– */g, '–');
 
 test('describeRange for whole days', () => {
   const month = resolveRange({ from: 'now-1M/M', to: 'now-1M/M' }, { now: NOW, tz });
-  assert.equal(plain(describeRange(month, tz)), 'October 1 – 31, 2026');
-  assert.equal(plain(describeRange(month, tz, 'en-GB')), '1–31 October 2026');
-  assert.equal(plain(describeRange(month, tz, 'pl-PL')), '1–31 października 2026');
-  assert.equal(plain(describeRange(month, tz, 'de-DE')), '1.–31. Oktober 2026');
+  assert.equal(range(describeRange(month, tz)), 'October 1–31, 2026');
+  assert.equal(range(describeRange(month, tz, 'en-GB')), '1–31 October 2026');
+  assert.equal(range(describeRange(month, tz, 'pl-PL')), '1–31 października 2026');
+  assert.equal(range(describeRange(month, tz, 'de-DE')), '1.–31. Oktober 2026');
   const year = resolveRange({ from: 'now-1y/y', to: 'now-1y/y' }, { now: NOW, tz });
-  assert.equal(plain(describeRange(year, tz)), 'January 1 – December 31, 2025');
+  assert.equal(range(describeRange(year, tz)), 'January 1–December 31, 2025');
 });
 
 test('describeRange for a single whole day names the weekday', () => {
