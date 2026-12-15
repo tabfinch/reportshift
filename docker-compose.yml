@@ -1,0 +1,26 @@
+# ReportShift next to Grafana. Start with: docker compose up -d, then open http://localhost:8686
+services:
+  reportshift:
+    image: ghcr.io/tabfinch/reportshift:1
+    restart: unless-stopped
+    ports:
+      - "8686:8686"
+    environment:
+      # The time zone new reports start in; each report can have its own.
+      TZ: Europe/London
+      # Everything else can be set in the window. Values given here win and appear there as locked:
+      # GRAFANA_URL: http://grafana:3000
+      # GRAFANA_TOKEN: glsa_...
+      # SMTP_HOST: smtp.example.com
+      # SMTP_PORT: "587"
+      # SMTP_SECURITY: starttls
+      # SMTP_USER: reports@example.com
+      # SMTP_PASSWORD: ...
+      # SMTP_FROM: reports@example.com
+      # ADMIN_PASSWORD: ...
+      # REPORTSHIFT_LICENSE_KEY: ...
+    volumes:
+      - reportshift-data:/data
+
+volumes:
+  reportshift-data:

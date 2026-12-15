@@ -1,0 +1,23 @@
+{
+  "name": "reportshift",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through your own mail server.",
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "e2e": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.7",
+    "playwright-core": "1.65.1"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "6.5.438"
+  }
+}

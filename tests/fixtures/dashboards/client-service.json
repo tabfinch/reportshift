@@ -1,0 +1,722 @@
+{
+  "uid": "client-service",
+  "title": "Client service overview",
+  "tags": [
+    "clients",
+    "sla"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "client",
+        "label": "Client",
+        "type": "custom",
+        "query": "Halden & Moss,Oakline Dental,Brightwater Logistics,Kestrel Foods",
+        "current": {
+          "text": "Halden & Moss",
+          "value": "Halden & Moss"
+        },
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "region",
+        "label": "Region",
+        "type": "custom",
+        "query": "Frankfurt,Dublin,Virginia",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "multi": true,
+        "includeAll": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Availability",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "random_walk",
+          "seriesCount": 1,
+          "alias": "Availability",
+          "min": 99.82,
+          "max": 100,
+          "startValue": 99.97,
+          "spread": 0.01,
+          "noise": 0
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#C4162A",
+                "value": null
+              },
+              {
+                "color": "#37872D",
+                "value": 99.9
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "mean"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Requests served",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "random_walk",
+          "seriesCount": 1,
+          "alias": "Requests",
+          "min": 1800,
+          "max": 5200,
+          "startValue": 3200,
+          "spread": 140,
+          "noise": 60
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#1F60C4"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "sum"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Response time, p95",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "random_walk",
+          "seriesCount": 1,
+          "alias": "p95",
+          "min": 120,
+          "max": 420,
+          "startValue": 210,
+          "spread": 18,
+          "noise": 8
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#37872D",
+                "value": null
+              },
+              {
+                "color": "#E0B400",
+                "value": 300
+              },
+              {
+                "color": "#C4162A",
+                "value": 400
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "mean"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Open incidents",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "csv_metric_values",
+          "stringInput": "2,1,1,0,1",
+          "alias": "Open"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3D4250"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Requests per minute",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "random_walk",
+          "seriesCount": 1,
+          "alias": "Web",
+          "min": 20,
+          "max": 90,
+          "startValue": 52,
+          "spread": 3,
+          "noise": 2
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "random_walk",
+          "seriesCount": 1,
+          "alias": "Mobile app",
+          "min": 5,
+          "max": 50,
+          "startValue": 24,
+          "spread": 2,
+          "noise": 1
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqpm",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "bargauge",
+      "title": "Response time by service",
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Service,p95 (ms)\nCheckout API,262\nSearch,148\nAccounts,121\nFile uploads,318\nNotifications,96"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "max": 400,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#37872D",
+                "value": null
+              },
+              {
+                "color": "#E0B400",
+                "value": 250
+              },
+              {
+                "color": "#C4162A",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Incidents this period",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Opened,Client,Service,Severity,Minutes to resolve,Summary\n2026-11-03 08:14,$client,Checkout API,Minor,12,Error rate above 2% after a deploy\n2026-11-09 21:40,$client,File uploads,Major,47,Storage node out of space\n2026-11-17 13:05,$client,Search,Minor,9,Slow queries during reindex\n2026-11-24 06:52,$client,Accounts,Minor,15,Expired certificate on the login page\n2026-11-28 18:31,$client,Notifications,Major,33,E-mail provider throttling"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Regions",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Latency in $region",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 8,
+        "h": 7
+      },
+      "repeat": "region",
+      "repeatDirection": "h",
+      "maxPerRow": 3,
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "random_walk",
+          "seriesCount": 1,
+          "alias": "p95",
+          "min": 60,
+          "max": 380,
+          "startValue": 170,
+          "spread": 12,
+          "noise": 6
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5B6A7F"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Capacity",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 11,
+          "type": "table",
+          "title": "Busiest hosts",
+          "gridPos": {
+            "x": 0,
+            "y": 29,
+            "w": 16,
+            "h": 8
+          },
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "grafana-testdata-datasource",
+                "uid": "testdata"
+              },
+              "scenarioId": "csv_content",
+              "csvContent": "Host,Region,CPU %,Memory %,Disk %\napp-01,Frankfurt,71.4,64.0,48.2\napp-02,Frankfurt,66.9,61.7,47.9\napp-03,Dublin,58.3,55.1,62.5\ndb-01,Dublin,44.8,82.6,71.3\napp-04,Virginia,39.2,47.5,35.0"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm"
+          }
+        },
+        {
+          "id": 12,
+          "type": "gauge",
+          "title": "Storage used",
+          "gridPos": {
+            "x": 16,
+            "y": 29,
+            "w": 8,
+            "h": 8
+          },
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "grafana-testdata-datasource",
+                "uid": "testdata"
+              },
+              "scenarioId": "csv_metric_values",
+              "stringInput": "61,62,63,64",
+              "alias": "Storage"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "#37872D",
+                    "value": null
+                  },
+                  {
+                    "color": "#E0B400",
+                    "value": 75
+                  },
+                  {
+                    "color": "#C4162A",
+                    "value": 90
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showThresholdMarkers": true
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "Service desk",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Tickets closed",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "testdata"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "testdata"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Ticket,Opened,Category,Priority,Agent,Minutes to resolve,Summary\nSD-4401,2026-11-02 08:00,Access,P3,M. Duda,8,Password reset for a new starter\nSD-4402,2026-11-02 13:17,VPN,P2,A. Basu,45,Licence for the accounting app\nSD-4403,2026-11-03 09:34,Network,P3,L. Ortega,82,Folder access for the auditors\nSD-4404,2026-11-04 14:51,E-mail,P4,K. Wren,119,VPN drops on hotel Wi-Fi\nSD-4405,2026-11-05 10:08,Software,P3,M. Duda,156,Calendar invites go to spam\nSD-4406,2026-11-05 15:25,Hardware,P3,A. Basu,23,Laptop battery swelling\nSD-4407,2026-11-06 11:42,Printing,P2,L. Ortega,60,Slow Wi-Fi in the meeting room\nSD-4408,2026-11-07 16:59,Access,P3,K. Wren,97,Printer queue stuck\nSD-4409,2026-11-08 12:16,VPN,P4,M. Duda,134,Scanner sends blank pages\nSD-4410,2026-11-08 08:33,Network,P3,A. Basu,171,Monitor flickers after docking\nSD-4411,2026-11-09 13:50,E-mail,P3,L. Ortega,38,Shared mailbox permissions\nSD-4412,2026-11-10 09:07,Software,P2,K. Wren,75,Phone setup for the sales team\nSD-4413,2026-11-11 14:24,Hardware,P3,M. Duda,112,Password reset for a new starter\nSD-4414,2026-11-11 10:41,Printing,P4,A. Basu,149,Licence for the accounting app\nSD-4415,2026-11-12 15:58,Access,P3,L. Ortega,16,Folder access for the auditors\nSD-4416,2026-11-13 11:15,VPN,P3,K. Wren,53,VPN drops on hotel Wi-Fi\nSD-4417,2026-11-14 16:32,Network,P2,M. Duda,90,Calendar invites go to spam\nSD-4418,2026-11-14 12:49,E-mail,P3,A. Basu,127,Laptop battery swelling\nSD-4419,2026-11-15 08:06,Software,P4,L. Ortega,164,Slow Wi-Fi in the meeting room\nSD-4420,2026-11-16 13:23,Hardware,P3,K. Wren,31,Printer queue stuck\nSD-4421,2026-11-17 09:40,Printing,P3,M. Duda,68,Scanner sends blank pages\nSD-4422,2026-11-17 14:57,Access,P2,A. Basu,105,Monitor flickers after docking\nSD-4423,2026-11-18 10:14,VPN,P3,L. Ortega,142,Shared mailbox permissions\nSD-4424,2026-11-19 15:31,Network,P4,K. Wren,9,Phone setup for the sales team\nSD-4425,2026-11-20 11:48,E-mail,P3,M. Duda,46,Password reset for a new starter\nSD-4426,2026-11-20 16:05,Software,P3,A. Basu,83,Licence for the accounting app\nSD-4427,2026-11-21 12:22,Hardware,P2,L. Ortega,120,Folder access for the auditors\nSD-4428,2026-11-22 08:39,Printing,P3,K. Wren,157,VPN drops on hotel Wi-Fi\nSD-4429,2026-11-23 13:56,Access,P4,M. Duda,24,Calendar invites go to spam\nSD-4430,2026-11-23 09:13,VPN,P3,A. Basu,61,Laptop battery swelling\nSD-4431,2026-11-24 14:30,Network,P3,L. Ortega,98,Slow Wi-Fi in the meeting room\nSD-4432,2026-11-25 10:47,E-mail,P2,K. Wren,135,Printer queue stuck\nSD-4433,2026-11-26 15:04,Software,P3,M. Duda,172,Scanner sends blank pages\nSD-4434,2026-11-26 11:21,Hardware,P4,A. Basu,39,Monitor flickers after docking\nSD-4435,2026-11-27 16:38,Printing,P3,L. Ortega,76,Shared mailbox permissions\nSD-4436,2026-11-28 12:55,Access,P3,K. Wren,113,Phone setup for the sales team"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

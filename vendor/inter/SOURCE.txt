@@ -1,0 +1,6 @@
+Inter 4.001 (git-66647c0bb), SIL Open Font License 1.1 (LICENSE.txt).
+
+Static instances of the site's variable font subsets (site/fonts/inter-latin-opsz-normal.woff2 and
+inter-polish-opsz-normal.woff2) at weights 400, 560 and 650 and optical size 14, made with fontTools 4.63
+(varLib.instancer) and saved as WOFF. The reports need static fonts: Chromium prints a variable font into a PDF as
+Type 3 fonts, which made a two-page report about 450 KB and renders less sharply in some PDF readers.

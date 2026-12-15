@@ -1,0 +1,11 @@
+node_modules
+data
+tests
+.github
+*.md
+!README.md
+!LICENSE.md
+Dockerfile
+docker-compose.yml
+.gitignore
+.grafana-cache
