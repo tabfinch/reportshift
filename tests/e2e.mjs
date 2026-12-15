@@ -125,7 +125,9 @@ async function runVersion(version) {
       writeFileSync(join(out, xlsx.filename), xlsx.content);
       const pages = await pdfPages(pdf.content);
       const all = pages.join('\n');
-      check(pages[0].includes('Monthly service report') && pages[0].includes(period.text) && pages[0].includes(`Prepared for ${value}`), `${value}: the cover names the report, the period and the client`);
+      // Newer ICU puts thin spaces round the period's dash, which the PDF's text does not keep as they are.
+      const bare = s => s.replace(/\s+/g, '');
+      check(pages[0].includes('Monthly service report') && bare(pages[0]).includes(bare(period.text)) && pages[0].includes(`Prepared for ${value}`), `${value}: the cover names the report, the period and the client`);
       check(pages[0].includes('Regions') && pages[0].includes('Capacity'), `${value}: the contents list the dashboard's rows, the collapsed one included`);
       check(pages.every((p, i) => p.includes(`Page ${i + 1} of ${pages.length}`)), `${value}: ${pages.length} pages, all numbered`);
       check(!all.includes('Made with ReportShift'), `${value}: no "Made with ReportShift" with Pro`);
