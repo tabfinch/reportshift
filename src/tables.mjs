@@ -1,5 +1,5 @@
-// Table panels to spreadsheet files. A table is { title, columns: [{ name, kind }], rows: [[…]] }, where kind is
-// time (epoch milliseconds), number, bool or text. Times are written in the report's time zone, as the PDF shows them.
+// Table panels to spreadsheet files. A table is { title, columns: [{ name, kind }], rows: [[…]], texts: [[…]] }, where
+// kind is time (epoch milliseconds), number, bool or text, and texts are the cells as the panel shows them, for the PDF. Times are written in the report's time zone, as the PDF shows them.
 import { zip } from './zip.mjs';
 import { partsIn, offsetAt } from './tz.mjs';
 
@@ -157,12 +157,11 @@ export function framesToTables(panel) {
   return frames.filter(f => f.fields.length).map((f, i) => {
     const cols = f.fields.filter(x => !x.hidden);
     const n = Math.max(0, ...cols.map(c => c.values.length));
-    const rows = [];
-    for (let r = 0; r < n; r++) rows.push(cols.map(c => c.values[r] ?? null));
+    const each = list => Array.from({ length: n }, (_, r) => cols.map(c => c[list]?.[r] ?? null));
     return {
       title: frames.length > 1 ? `${panel.title} (${f.name || i + 1})` : panel.title,
       columns: cols.map(c => ({ name: c.name, kind: c.type === 'time' ? 'time' : c.type === 'number' ? 'number' : c.type === 'boolean' ? 'bool' : 'text' })),
-      rows,
+      rows: each('values'), texts: each('texts'),
     };
   });
 }

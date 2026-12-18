@@ -1,7 +1,8 @@
 // Reading back what ReportShift produces: the text of a PDF (through pdf.js, a test-only dependency) and the
 // parts of an XLSX workbook (a ZIP archive).
+import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { crc32 } from '../../src/zip.mjs';
 
 // One string per page, words joined by single spaces.
@@ -18,6 +19,33 @@ export async function pdfPages(buffer) {
   } finally {
     await task.destroy();
   }
+}
+
+// Every picture in the order it is drawn, with a fingerprint: two panels that look the same share one.
+export async function pdfPictures(buffer) {
+  const task = getDocument({ data: new Uint8Array(buffer), disableFontFace: true, useSystemFonts: false, verbosity: 0 });
+  const doc = await task.promise;
+  try {
+    const pictures = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const { fnArray, argsArray } = await page.getOperatorList();
+      for (let k = 0; k < fnArray.length; k++) {
+        if (fnArray[k] !== OPS.paintImageXObject) continue;
+        const [id] = argsArray[k];
+        const image = await new Promise(resolve => (id.startsWith('g_') ? page.commonObjs : page.objs).get(id, resolve));
+        pictures.push({ hash: createHash('sha1').update(image.data).digest('hex'), data: image.data, channels: image.data.length / (image.width * image.height) });
+      }
+    }
+    return pictures;
+  } finally {
+    await task.destroy();
+  }
+}
+
+export function showsColour({ data, channels }, rgb) {
+  for (let i = 0; i < data.length; i += channels) if (rgb.every((v, k) => Math.abs(data[i + k] - v) < 6)) return true;
+  return false;
 }
 
 // { name: Buffer } for every entry; checks each entry's CRC as a reader would.

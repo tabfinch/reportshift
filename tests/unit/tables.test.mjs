@@ -153,6 +153,9 @@ test('framesToTables: hidden columns left out, one table per frame, titles', () 
   assert.equal(one[0].title, 'CPU');
   assert.deepEqual(one[0].columns, [{ name: 'time', kind: 'time' }, { name: 'v', kind: 'number' }, { name: 'up', kind: 'bool' }, { name: 'host', kind: 'text' }]);
   assert.deepEqual(one[0].rows, [[1, 10, true, 'x'], [2, null, false, null]]);
+  assert.deepEqual(one[0].texts, [[null, null, null, null], [null, null, null, null]]);
+  const shown = framesToTables({ title: 'Servers', frames: [{ fields: [{ name: 'host', type: 'string', hidden: true, values: ['a'], texts: ['a'] }, { name: 'State', type: 'number', values: [0, 1], texts: ['Down', 'Up'] }] }] });
+  assert.deepEqual([shown[0].rows, shown[0].texts], [[[0], [1]], [['Down'], ['Up']]]);
 
   const many = framesToTables({ title: 'CPU', frames: [{ name: 'A', fields }, { fields: [] }, { fields: [{ name: 'q', type: 'number', values: [1] }] }, { name: 'D', fields: [{ name: 'q', type: 'number', values: [] }] }] });
   assert.deepEqual(many.map(t => t.title), ['CPU (A)', 'CPU (2)', 'CPU (D)']); // unnamed frames are numbered among the non-empty ones

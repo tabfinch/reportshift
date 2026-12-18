@@ -50,7 +50,9 @@ export async function grafanaHome(version) {
   if (!home) {
     const archive = await download(version);
     mkdirSync(dir, { recursive: true });
-    execFileSync('tar', ['-xzf', archive, '-C', dir]);
+    // Windows has its own tar; another one first in the PATH (Git's) takes the drive letter for a host name.
+    const tar = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+    execFileSync(tar, ['-xzf', archive, '-C', dir]);
     home = find();
   }
   if (!home) throw new Error(`Grafana ${version} did not unpack into ${dir}`);
@@ -67,7 +69,8 @@ async function waitFor(fn, ms, what) {
   throw new Error(`Timed out waiting for ${what}${last ? ': ' + last.message : ''}`);
 }
 
-export async function startGrafana(version, { port }) {
+// subPath: served from there, with a public address this machine cannot reach, as behind a company's reverse proxy.
+export async function startGrafana(version, { port, subPath = '' }) {
   const home = await grafanaHome(version);
   const work = mkdtempSync(join(tmpdir(), `rs-grafana-${version}-`));
   const prov = join(work, 'provisioning');
@@ -83,6 +86,7 @@ export async function startGrafana(version, { port }) {
   const password = randomBytes(9).toString('base64url');
   writeFileSync(join(work, 'custom.ini'), [
     '[server]', 'http_addr = 127.0.0.1', `http_port = ${port}`,
+    ...(subPath ? [`root_url = https://grafana.example.invalid${subPath}/`, 'serve_from_sub_path = true'] : []),
     '[paths]', `data = ${join(work, 'data')}`, `logs = ${join(work, 'logs')}`, `plugins = ${join(work, 'plugins')}`, `provisioning = ${prov}`,
     '[security]', 'admin_user = admin', `admin_password = ${password}`,
     '[analytics]', 'reporting_enabled = false', 'check_for_updates = false', 'check_for_plugin_updates = false', 'feedback_links_enabled = false',
@@ -96,7 +100,7 @@ export async function startGrafana(version, { port }) {
   let output = '';
   proc.stdout.on('data', d => { output += d; });
   proc.stderr.on('data', d => { output += d; });
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://127.0.0.1:${port}${subPath}`;
   const basic = 'Basic ' + Buffer.from(`admin:${password}`).toString('base64');
   const stop = async () => {
     if (proc.exitCode == null) {

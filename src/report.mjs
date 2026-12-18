@@ -49,13 +49,16 @@ export function renderWidth(paper, orientation) {
 const PAD = { side: 13 * MM, top: 11 * MM, bottom: 11 * MM };
 const HEADER = 34;
 const FOOTER = 26;
-const HEADING = 38;
+// A title's space, by its level: a row's or a tab's title, then those of what lies inside it.
+const headingSpace = level => (level ? 30 : 38);
+const CONTENTS_MAX = 16;
+const APPENDIX_ROWS = 5000; // of one table, about 200 pages
 
 // Groups the dashboard into horizontal bands that can be moved to the next page as a whole.
 function bands(capture) {
   const items = [
     ...capture.panels.map(p => ({ kind: 'panel', top: p.y, bottom: p.y + p.h, panel: p })),
-    ...capture.rows.map(r => ({ kind: 'row', top: r.y, bottom: r.y + Math.max(r.h, 24), title: r.title })),
+    ...capture.rows.map(r => ({ kind: 'row', top: r.y, bottom: r.y + Math.max(r.h, 24), title: r.title, level: r.level || 0 })),
   ].sort((a, b) => a.top - b.top || (a.kind === 'row' ? -1 : 1));
   const out = [];
   for (const it of items) {
@@ -64,7 +67,7 @@ function bands(capture) {
       last.items.push(it.panel);
       last.bottom = Math.max(last.bottom, it.bottom);
     } else if (it.kind === 'row') {
-      out.push({ kind: 'row', top: it.top, bottom: it.bottom, title: it.title });
+      out.push(it);
     } else {
       out.push({ kind: 'panels', top: it.top, bottom: it.bottom, items: [it.panel] });
     }
@@ -82,12 +85,28 @@ export function paginate(capture, { paper = 'A4', orientation = 'landscape' } = 
   let cursor = 0;
   let prevBottom = 0;
   const newPage = () => { page = { blocks: [] }; pages.push(page); cursor = 0; };
+  const addHeading = ({ title, level }) => {
+    const before = page.blocks.at(-1);
+    if (before && !(before.kind === 'heading' && before.level < level)) cursor += 10;
+    page.blocks.push({ kind: 'heading', title, level, top: cursor });
+    cursor += headingSpace(level);
+  };
+  // A title never stays alone at the bottom of a page: the title right above what comes next, and the titles that one
+  // lies under, go on to the new page with it.
+  const breakPage = level => {
+    const carried = [];
+    while (page.blocks.at(-1)?.kind === 'heading' && page.blocks.at(-1).level < level) {
+      carried.unshift(page.blocks.pop());
+      level = carried[0].level;
+    }
+    newPage();
+    carried.forEach(addHeading);
+  };
   newPage();
   for (const b of bands(capture)) {
     if (b.kind === 'row') {
-      if (page.blocks.length && cursor + HEADING + 60 > contentH) newPage();
-      page.blocks.push({ kind: 'heading', title: b.title, top: cursor ? cursor + 10 : 0 });
-      cursor += (cursor ? 10 : 0) + HEADING;
+      if (page.blocks.length && cursor + headingSpace(b.level) + 60 > contentH) breakPage(b.level);
+      addHeading(b);
       prevBottom = b.bottom;
       continue;
     }
@@ -95,13 +114,7 @@ export function paginate(capture, { paper = 'A4', orientation = 'landscape' } = 
     let s = scale;
     let h = raw * s;
     const gap = page.blocks.length && page.blocks.at(-1).kind !== 'heading' ? Math.min(14, Math.max(6, (b.top - prevBottom) * s)) : 0;
-    if (page.blocks.length && cursor + gap + h > contentH) {
-      // A section title never stays alone at the bottom of a page.
-      const last = page.blocks.at(-1);
-      const carry = last.kind === 'heading' ? page.blocks.pop() : null;
-      newPage();
-      if (carry) { carry.top = 0; page.blocks.push(carry); cursor = HEADING; }
-    }
+    if (page.blocks.length && cursor + gap + h > contentH) breakPage(Infinity);
     if (h > contentH - cursor) { s = (contentH - cursor) / raw; h = raw * s; } // taller than a page: shrink to fit
     const top = cursor + (page.blocks.length && page.blocks.at(-1).kind !== 'heading' ? gap : 0);
     const offsetX = (contentW - capture.gridWidth * s) / 2;
@@ -116,24 +129,26 @@ export function paginate(capture, { paper = 'A4', orientation = 'landscape' } = 
 }
 
 function contents(layout, t, firstPage) {
-  const entries = [];
+  let entries = [];
   layout.pages.forEach((p, i) => {
     for (const b of p.blocks) {
-      if (b.kind === 'heading') entries.push({ title: b.title, page: i + firstPage });
+      if (b.kind === 'heading') entries.push({ title: b.title, level: b.level, page: i + firstPage });
     }
   });
-  if (!entries.length || layout.pages[0].blocks[0]?.kind !== 'heading') entries.unshift({ title: t.overview, page: firstPage });
+  if (!entries.length || layout.pages[0].blocks[0]?.kind !== 'heading') entries.unshift({ title: t.overview, level: 0, page: firstPage });
   if (entries.length < 3) {
     // Few sections: list the panels instead, which says more about what is inside.
     const panels = [];
     const seen = new Set();
     layout.pages.forEach((p, i) => p.blocks.forEach(b => b.kind === 'panels' && b.items.forEach(it => {
       const title = it.title || '';
-      if (title && !seen.has(title)) { seen.add(title); panels.push({ title, page: i + firstPage }); }
+      if (title && !seen.has(title)) { seen.add(title); panels.push({ title, level: 0, page: i + firstPage }); }
     })));
-    if (panels.length) return panels.length > 14 ? [...panels.slice(0, 13), { title: `+ ${panels.length - 13}`, page: null }] : panels;
+    if (panels.length) entries = panels;
   }
-  return entries.slice(0, 16);
+  // The cover has room for a list this long: the titles inside other titles give way first.
+  for (let level = 3; level && entries.length > CONTENTS_MAX; level--) entries = entries.filter(e => e.level < level);
+  return entries.length > CONTENTS_MAX ? [...entries.slice(0, CONTENTS_MAX - 1), { title: `+ ${entries.length - CONTENTS_MAX + 1}`, level: 0, page: null }] : entries;
 }
 
 // meta: { title, dashboard, folder, period, timeZone, generated, preparedFor, filters: [{label, text}],
@@ -146,13 +161,20 @@ function cell(v, kind, tz, nf) {
   return String(v);
 }
 
-// Full table panels as text, paged in the browser by paginateInPage (a panel shows only the rows that fit).
+// Full table panels as text, paged in the browser by paginateInPage (a panel shows only the rows that fit). A table with
+// more rows than anybody reads on paper is cut, and its title says so.
 function appendixHtml(tables, tz, lang) {
   const nf = new Intl.NumberFormat(lang || 'en-US', { maximumFractionDigits: 4 });
-  return '<div id="appendix-src">' + tables.map(t => '<div class="appx" data-title="' + esc(t.title) + '"><table class="data"><thead><tr>'
-    + t.columns.map(c => '<th' + (c.kind === 'number' ? ' class="n"' : '') + '>' + esc(c.name) + '</th>').join('') + '</tr></thead><tbody>'
-    + t.rows.map(r => '<tr>' + r.map((v, i) => '<td' + (t.columns[i].kind === 'number' ? ' class="n"' : '') + '>' + esc(cell(v, t.columns[i].kind, tz, nf)) + '</td>').join('') + '</tr>').join('')
-    + '</tbody></table></div>').join('') + '</div>';
+  const t = strings(lang);
+  const titleOf = ({ title, rows }) => (rows.length > APPENDIX_ROWS ? `${title} · ${fill(t.firstRows, { shown: nf.format(APPENDIX_ROWS), total: nf.format(rows.length) })}` : title);
+  const html = ({ title, columns, rows, texts }) => {
+    const td = (text, kind) => `<td${kind === 'number' ? ' class="n"' : text.length < 25 ? ' class="s"' : ''}>${esc(text)}</td>`;
+    return `<div class="appx" data-title="${esc(titleOf({ title, rows }))}"><table class="data tidy"><thead><tr>${
+      columns.map(c => `<th${c.kind === 'number' ? ' class="n"' : ''}>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${
+      rows.slice(0, APPENDIX_ROWS).map((r, n) => `<tr>${r.map((v, i) => td(texts?.[n]?.[i] ?? cell(v, columns[i].kind, tz, nf), columns[i].kind)).join('')}</tr>`).join('')
+    }</tbody></table></div>`;
+  };
+  return `<div id="appendix-src">${tables.map(html).join('')}</div>`;
 }
 
 export function reportHtml(capture, meta, { paper = 'A4', orientation = 'landscape', cover = true, appendix = [], tz = 'UTC' } = {}) {
@@ -187,7 +209,7 @@ export function reportHtml(capture, meta, { paper = 'A4', orientation = 'landsca
       </div>
       <div class="toc">
         <h2>${esc(t.contents)}</h2>
-        <ol>${contents(layout, t, first).map(e => `<li><span>${esc(e.title)}</span><span class="pg">${e.page ?? ''}</span></li>`).join('')}${appendix.length ? `<li data-toc="appendix"><span>${esc(t.tableData)}</span><span class="pg"></span></li>` : ''}</ol>
+        <ol>${contents(layout, t, first).map(e => `<li${e.level ? ` class="l${Math.min(e.level, 2)}"` : ''}><span>${esc(e.title)}</span><span class="pg">${e.page ?? ''}</span></li>`).join('')}${appendix.length ? `<li data-toc="appendix"><span>${esc(t.tableData)}</span><span class="pg"></span></li>` : ''}</ol>
       </div>
     </div>
     ${footer(1)}
@@ -198,7 +220,7 @@ export function reportHtml(capture, meta, { paper = 'A4', orientation = 'landsca
     ${pageHeader}
     <div class="content">
       ${p.blocks.map(b => b.kind === 'heading'
-        ? `<h3 class="sec" style="top:${b.top}px">${esc(b.title)}</h3>`
+        ? `<h${b.level ? 4 : 3} class="sec${b.level ? ` l${Math.min(b.level, 2)}` : ''}" style="top:${b.top}px">${esc(b.title)}</h${b.level ? 4 : 3}>`
         : b.items.map(it => `<img class="panel" style="left:${it.left.toFixed(2)}px;top:${it.top.toFixed(2)}px;width:${it.width.toFixed(2)}px;height:${it.height.toFixed(2)}px" src="data:image/png;base64,${it.png.toString('base64')}" alt="${esc(it.title)}">`).join('')).join('')}
     </div>
     ${footer(i + first)}
@@ -219,8 +241,11 @@ header{height:${HEADER}px;display:flex;align-items:flex-start;justify-content:sp
 .h-logo{max-height:18px;max-width:140px;object-fit:contain}
 .h-company{font-weight:560;font-size:10px;color:#5B6470}
 .content{position:relative;overflow:hidden;margin-top:12px;height:calc(100% - ${HEADER + FOOTER + 12}px)}
-.content .sec{position:absolute;left:0;right:0;display:flex;align-items:center;gap:12px;font-size:14px;font-weight:650;letter-spacing:-0.005em;color:#1A1F26;height:${HEADING - 10}px}
+.content .sec{position:absolute;left:0;right:0;display:flex;align-items:center;gap:12px;font-size:14px;font-weight:650;letter-spacing:-0.005em;color:#1A1F26;height:${headingSpace(0) - 10}px}
 .content .sec::after{content:"";flex:1;height:1px;background:#DCDFE4}
+.content .sec.l1,.content .sec.l2{font-size:12px;font-weight:560;height:${headingSpace(1) - 10}px}
+.content .sec.l1::after,.content .sec.l2::after{content:none}
+.content .sec.l2{color:#5B6470}
 .content .sec.flow{position:static;margin-bottom:10px}
 .panel{position:absolute;display:block}
 footer{position:absolute;left:${PAD.side}px;right:${PAD.side}px;bottom:${PAD.bottom - 4}px;height:${FOOTER - 8}px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;font-size:9px;color:#5B6470}
@@ -239,10 +264,14 @@ footer .num{min-width:90px;text-align:right}
 .toc h2{font-size:11.5px;font-weight:560;color:#5B6470;padding-bottom:8px;border-bottom:1px solid #DCDFE4}
 .toc ol{list-style:none}
 .toc li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid #EEF0F2;font-size:11.5px}
+.toc .l1 span:first-child{padding-left:14px}
+.toc .l2 span:first-child{padding-left:28px}
 .toc .pg{color:#5B6470;min-width:24px;text-align:right;font-variant-numeric:tabular-nums}
 .appx-title{font-size:11.5px;font-weight:650;color:#1A1F26;margin:18px 0 6px}
 .appx-title:first-child,.sec.flow+.appx-title{margin-top:0}
 table.data{width:100%;border-collapse:collapse;font-size:10px;line-height:1.35}
+table.data.fixed{table-layout:fixed}
+table.data.tidy .n,table.data.tidy .s{white-space:nowrap}
 table.data th{font-weight:560;text-align:left;color:#5B6470;border-bottom:1px solid #C9CED5;padding:5px 8px 5px 0}
 table.data td{padding:4px 8px 4px 0;border-bottom:1px solid #EEF0F2;vertical-align:top;overflow-wrap:anywhere}
 table.data .n{text-align:right;font-variant-numeric:tabular-nums}
@@ -273,30 +302,59 @@ export function paginateInPage({ pageLabel, continued, tableData }) {
         firstPage = page;
       }
     };
-    const full = () => box.scrollHeight > box.clientHeight + 1;
-    for (const t of src.querySelectorAll('.appx')) {
-      const head = t.querySelector('thead');
-      const start = more => {
-        const h = document.createElement('h3');
-        h.className = 'appx-title';
-        h.textContent = more ? t.dataset.title + ' (' + continued + ')' : t.dataset.title;
-        const table = document.createElement('table');
-        table.className = 'data';
-        table.appendChild(head.cloneNode(true));
-        const body = document.createElement('tbody');
-        table.appendChild(body);
-        box.append(h, table);
-        return { h, table, body };
-      };
-      if (!box) open();
-      let cur = start(false);
-      if (full()) { cur.h.remove(); cur.table.remove(); open(); cur = start(false); }
-      for (const row of [...t.querySelectorAll('tbody tr')]) {
-        cur.body.appendChild(row);
-        if (full() && cur.body.children.length > 1) { row.remove(); open(); cur = start(true); cur.body.appendChild(row); }
+    open();
+    const pageHeight = box.clientHeight;
+    // The tables lie beside the pages, as wide as a page. Their columns' widths and rows' places are read once and kept on
+    // every page, so that a table of thousands of rows is cut into pages without laying it out again for each row.
+    const tables = [...src.querySelectorAll('.appx')].map(t => {
+      const rows = [...t.querySelectorAll('tbody tr')];
+      // Dates, numbers and names stay on one line, unless the table has too many columns for that.
+      const table = t.querySelector('table');
+      if (table.offsetWidth > src.offsetWidth + 1) table.classList.remove('tidy');
+      // A cell that would not fit on a page of its own ends with an ellipsis.
+      const tallest = pageHeight - 120;
+      for (const row of rows.filter(r => r.offsetHeight > tallest)) {
+        for (const td of row.cells) {
+          const range = document.createRange();
+          range.selectNodeContents(td);
+          const { height } = range.getBoundingClientRect();
+          if (height > tallest) td.textContent = `${td.textContent.slice(0, Math.floor(td.textContent.length * tallest / height))}…`;
+        }
       }
-    }
+      return {
+        title: t.dataset.title, look: `${table.className} fixed`, head: t.querySelector('thead'), rows,
+        widths: [...t.querySelectorAll('th')].map(th => th.getBoundingClientRect().width),
+        places: rows.map(r => r.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })),
+      };
+    });
     src.remove();
+    const start = ({ title, look, head, widths }, more) => {
+      const h = document.createElement('h3');
+      h.className = 'appx-title';
+      h.textContent = more ? title + ' (' + continued + ')' : title;
+      const table = document.createElement('table');
+      table.className = look;
+      const columns = document.createElement('colgroup');
+      for (const w of widths) { const col = document.createElement('col'); col.style.width = w + 'px'; columns.append(col); }
+      const body = document.createElement('tbody');
+      table.append(columns, head.cloneNode(true), body);
+      box.append(h, table);
+      return { h, table, body, room: pageHeight - (table.getBoundingClientRect().bottom - box.getBoundingClientRect().top) };
+    };
+    for (const t of tables) {
+      let cur = start(t, false);
+      let from = 0;
+      t.rows.forEach((row, i) => {
+        if (t.places[i].bottom - t.places[from].top > cur.room && (i > from || !i)) {
+          // A title and column headings with no row under them move to the next page with the first row.
+          if (!i) { cur.h.remove(); cur.table.remove(); }
+          open();
+          cur = start(t, i > 0);
+          from = i;
+        }
+        cur.body.append(row);
+      });
+    }
     const toc = document.querySelector('[data-toc="appendix"] .pg');
     if (toc && firstPage) toc.textContent = String([...document.querySelectorAll('.page')].indexOf(firstPage) + 1);
   }

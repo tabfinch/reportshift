@@ -1,11 +1,14 @@
 // End to end against real Grafana OSS releases. For each version: Grafana starts from its official archive with
 // the fixture dashboard, ReportShift's server starts as the container would, it is set up through the same API the
 // window uses, and the reports are read back from the mail a local SMTP server receives: one PDF and one workbook
-// per client, a run started by the clock, a failed run's alert and the window's preview.
+// per client, a run started by the clock, a failed run's alert and the window's preview. Then come dashboards with
+// repeated rows, more panels than fit in a window, their own refresh and, in Grafana 13, tabs. Grafana 12 is served from
+// a sub-path.
 //
 //   node tests/e2e.mjs [version …]        default: 11.6.16 12.4.17 13.4.0
 //
 // The files of the last run of each version are kept in tests/out/<version>/ for a look.
+import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +16,8 @@ import { execFileSync } from 'node:child_process';
 import { startGrafana } from './support/grafana.mjs';
 import { startSmtpSink } from './support/smtp.mjs';
 import { startReportShift, freePort } from './support/reportshift.mjs';
-import { pdfPages, readXlsx } from './support/files.mjs';
+import { pdfPages, pdfPictures, readXlsx, showsColour } from './support/files.mjs';
+import { saveServers, saveTabs } from './support/layouts.mjs';
 import { partsIn } from '../src/tz.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,14 +47,44 @@ function openpyxlCheck(file) {
   }
 }
 
+// A dashboard from support/layouts.mjs as a PDF: every panel once and with its own picture, every title in place.
+async function checkLayout(api, dash, out) {
+  const t = Date.now();
+  const { body: pdf, headers } = await api('POST', '/api/preview', {
+    schedule: { name: dash.title, dashboard: { uid: dash.uid, title: dash.title, folder: '' }, range: { preset: 'last7d' }, vars: {}, to: '', attach: { pdf: true, data: 'none' }, when: { freq: 'daily', at: '07:00', tz: TZ } },
+  });
+  writeFileSync(join(out, `${dash.uid}.pdf`), pdf);
+  const pages = await pdfPages(pdf);
+  const warnings = decodeURIComponent(headers.get('x-report-warnings') || '');
+  check(!warnings, `${dash.title}: rendered in ${Math.round((Date.now() - t) / 1000)} s, ${pages.length} pages, ${warnings || 'no warnings'}`);
+  const pictures = await pdfPictures(pdf);
+  const different = new Set(pictures.map(p => p.hash)).size;
+  check(pictures.length === dash.pictures && different === pictures.length, `${dash.title}: ${pictures.length} panels (${dash.pictures} expected), ${different} different pictures`);
+  const missing = dash.sections.filter(s => !pages[0].includes(s) || !pages.slice(1).some(p => p.includes(s)));
+  check(!missing.length, `${dash.title}: ${dash.sections.length} titles in the contents and above their panels${missing.length ? `, missing: ${missing.join(', ')}` : ''}`);
+  for (const title of dash.absent || []) check(!pages.join(' ').includes(title), `${dash.title}: "${title}" is not in the report, as it has nothing to show`);
+  const all = pages.join(' ');
+  for (const [title, ...texts] of dash.tables) check(all.includes(title) && texts.every(x => all.includes(x)), `${dash.title}: "${title}" is there in full: ${texts.join(' … ')}`);
+  return pictures;
+}
+
+// A picture that arrives three seconds after it is asked for, as map tiles and logos from the internet may.
+const LATE = { colour: [212, 20, 90], svg: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"><rect width="200" height="40" fill="rgb(212,20,90)"/></svg>' };
+async function startLatePicture() {
+  const server = createServer((req, res) => setTimeout(() => { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(LATE.svg); }, 3000));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}/logo.svg`, close: () => server.close() };
+}
+
 async function runVersion(version) {
   const t0 = Date.now();
   console.log(`\nGrafana ${version}`);
   const out = join(HERE, 'out', version);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  const grafana = await startGrafana(version, { port: await freePort() });
+  const grafana = await startGrafana(version, { port: await freePort(), subPath: version.startsWith('12.') ? '/grafana' : '' });
   const sink = await startSmtpSink();
+  const late = await startLatePicture();
   const now = Date.now();
   const rs = await startReportShift({
     // Pro as a licence check would leave it; the plan rules themselves are covered by the unit tests.
@@ -159,6 +193,10 @@ async function runVersion(version) {
     writeFileSync(join(out, 'preview-oakline.pdf'), preview.body);
     check(previewPages[0].includes('Prepared for Oakline Dental'), 'the preview renders the chosen client');
 
+    const pictures = await checkLayout(api, await saveServers(grafana, { picture: late.url }), out);
+    check(showsColour(pictures[0], LATE.colour), 'Servers by region: the report waited for a picture that came three seconds late');
+    if (Number(version.split('.')[0]) >= 13) await checkLayout(api, await saveTabs(grafana), out);
+
     const broken = await api('POST', '/api/schedules', {
       name: 'Old capacity report', dashboard: { uid: 'deleted-dashboard', title: 'Capacity (old)', folder: '' }, range: { preset: 'last7d' },
       to: 'board@northpeak.example', attach: { pdf: true, data: 'none' }, when: { freq: 'weekdays', at: '06:00', tz: TZ }, enabled: false,
@@ -181,6 +219,7 @@ async function runVersion(version) {
   } finally {
     await rs.stop();
     await sink.close();
+    late.close();
     await grafana.stop();
   }
 }

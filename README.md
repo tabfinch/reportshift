@@ -4,8 +4,8 @@ Scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through y
 
 ReportShift runs as one container next to your Grafana. It opens a dashboard the way a person sees it, with a
 read-only service account token, and e-mails it on a schedule: a PDF with a cover, every panel in the dashboard's
-own layout (repeated panels and collapsed rows included) and the full data of tables that do not fit in their
-panels, plus the table panels as CSV files or one Excel workbook.
+own layout (repeated panels, collapsed rows and Grafana 13's tabs included) and the full data of tables that do not
+fit in their panels, plus the table panels as CSV files or one Excel workbook.
 
 One schedule can send **a separate report for each value of a dashboard variable**, each to its own recipients:
 one PDF per client, site or team from a single dashboard.
@@ -39,6 +39,16 @@ or `docker compose up -d` with the [docker-compose.yml](docker-compose.yml) in t
 4. Create a report: choose the dashboard, its variables, the period (for example *previous month*), the
    recipients and when it goes out. **Preview PDF** shows exactly what will be sent.
 
+## What is in the PDF
+
+- Every panel as Grafana draws it, under the titles of its row and tab. Collapsed rows are opened. The tabs of a
+  Grafana 13 dashboard follow one another; a tab that is empty or hidden by the dashboard's own rules is left out.
+- The full rows of a table that its panel cuts off, at the end, with the units, texts and order the panel shows. The
+  first 5,000 rows of a table are printed. CSV and Excel files hold all rows, with plain numbers to calculate with.
+- A report waits until every panel has its data and its pictures, such as map tiles. A panel that shows an error is
+  printed as it is, and the History page names it. If the data is not there after 90 seconds, ReportShift tries once
+  more before the run counts as failed.
+
 ## Settings in the environment
 
 Everything can be set in the window. Values given as environment variables win and are shown there as locked,
@@ -54,6 +64,11 @@ which suits configuration management and secrets stores.
 | `TZ` | The time zone new reports start in |
 | `PORT` | The port inside the container, 8686 by default |
 | `HTTPS_PROXY`, `NO_PROXY` | A proxy for the licence check, if the container cannot reach https://api.polar.sh directly; list Grafana and the mail server in `NO_PROXY` |
+
+## Updates
+
+`docker compose pull && docker compose up -d`, or pull `ghcr.io/tabfinch/reportshift:1` and create the container again.
+Settings and reports stay in `/data`. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Data and backups
 

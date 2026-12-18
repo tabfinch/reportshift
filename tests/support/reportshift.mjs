@@ -3,7 +3,7 @@
 // With REPORTSHIFT_IMAGE set, the server is that Docker image instead, on the host's network (Linux), so the same
 // tests check the container itself.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, chmodSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,7 @@ export async function startReportShift({ seed = null, env = {}, dataDir = null }
     stop: async () => {
       if (image) spawnSync('docker', ['stop', '-t', '5', container]);
       if (proc.exitCode == null) { proc.kill(); await new Promise(r => { proc.once('exit', r); setTimeout(r, 3000); }); }
+      if (!dataDir) try { rmSync(dir, { recursive: true, force: true }); } catch { /* a file still held by the process that has just ended */ }
     },
   };
 }
