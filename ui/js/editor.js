@@ -542,7 +542,7 @@ export async function renderEditor(main, ctx, { id, from }) {
     options: [
       ['cover', 'Cover page', ' With the period, the filters and a table of contents.'],
       ['expandRows', 'Open collapsed rows', ' Panels inside collapsed dashboard rows are included.'],
-      ['appendix', 'Full tables at the end', ' When a table panel shows only some of its rows, all rows follow as text.'],
+      ['appendix', 'Full tables at the end', ' When a table panel shows only some of its rows, all of them follow as text, up to 5,000.'],
     ],
     value: ['cover', 'expandRows', 'appendix'].filter(k => draft.layout[k]),
     onChange: values => { for (const k of ['cover', 'expandRows', 'appendix']) draft.layout[k] = values.includes(k); changed(); },

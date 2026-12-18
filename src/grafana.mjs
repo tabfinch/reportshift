@@ -46,5 +46,14 @@ export function grafanaClient({ url, token }) {
       const d = list.find(x => x.uid === uid);
       return d ? { uid: d.uid, title: d.title, folder: d.folderTitle || '' } : null;
     },
+    // For a dashboard whose page was refused. Grafana 11 remembers for a minute what a token may open, so one made within
+    // that minute opens a little later. Any other answer than a refusal is left to the page.
+    async waitUntilAllowed(uid, { patience = 65000, every = 2000 } = {}) {
+      for (const end = Date.now() + patience; ; await new Promise(r => setTimeout(r, every))) {
+        const refused = await api(`/api/dashboards/uid/${encodeURIComponent(uid)}`).then(() => false, e => !!e.forbidden);
+        if (!refused) return;
+        if (Date.now() >= end) throw new GrafanaError('Grafana does not let the token open this dashboard. Give its service account the Viewer role, or permission to view the dashboard\'s folder.');
+      }
+    },
   };
 }

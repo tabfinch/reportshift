@@ -6,6 +6,7 @@
 // scene (isCollapsed in 11 and 12, collapse in 13's layouts), panels through their data-viz-panel-key elements.
 // Grafana 13's dashboards can have tabs, and only the open tab is on the page: captureRegion opens them in turn.
 import { chromium } from 'playwright-core';
+import { grafanaClient } from './grafana.mjs';
 
 const READY_TIMEOUT = 90000;
 const PICTURE_TIMEOUT = 10000; // for a map tile or an image that a panel loads by itself
@@ -314,12 +315,18 @@ async function waitUntilReady({ page, width, expandRows, picturesComing }) {
   await page.waitForTimeout(400); // canvas-drawn panels paint on the next frames
 }
 
-async function openDashboard(page, url) {
+async function openDashboard(page, grafana, uid, options) {
+  const url = dashboardUrl(grafana, uid, options);
   const answered = () => !!window.__grafanaSceneContext || !!document.querySelector('[data-testid="data-testid Dashboard not found"], .page-not-found');
-  // Once in a while a page of Grafana's gets stuck while it starts. Loading it again is all it takes.
+  // A load that goes wrong, for example because one of Grafana's files did not arrive, gets a second try. So does one
+  // that Grafana 11 refuses: for a minute it lists a new dashboard to the token, but does not open it.
   for (const timeout of [30000, 60000]) {
+    const refused = page.waitForResponse(r => r.status() === 403 && r.url().includes('/api/dashboards/uid/'), { timeout }).then(() => true, () => false);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
-    if (await page.waitForFunction(answered, null, { timeout, polling: 100 }).catch(() => null)) break;
+    const opened = page.waitForFunction(answered, null, { timeout, polling: 100 }).then(() => 'opened', () => 'stuck');
+    const outcome = await Promise.race([opened, refused.then(yes => (yes ? 'refused' : opened))]);
+    if (outcome === 'opened') break;
+    if (outcome === 'refused') await grafanaClient(grafana).waitUntilAllowed(uid);
   }
   if ((await page.evaluate(sceneProbe, { action: 'stopRefresh' })).scene) return;
   const shown = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 200));
@@ -331,7 +338,7 @@ async function openDashboard(page, url) {
 export async function inspectDashboard(browser, grafana, uid, { vars = {} } = {}) {
   const { context, page } = await openPage(browser, grafana, { width: 1280, scale: 1 });
   try {
-    await openDashboard(page, dashboardUrl(grafana, uid, { vars }));
+    await openDashboard(page, grafana, uid, { vars });
     let quietSince = 0;
     for (const end = Date.now() + 30000; Date.now() < end;) {
       const { vars: loading } = await page.evaluate(sceneProbe, { action: 'status' });
@@ -404,7 +411,7 @@ export async function captureDashboard(browser, grafana, uid, { from, to, tz, va
   const warnings = [];
   const ctx = { page, width, expandRows, withData, warnings, picturesComing };
   try {
-    await openDashboard(page, dashboardUrl(grafana, uid, { from, to, tz, vars }));
+    await openDashboard(page, grafana, uid, { from, to, tz, vars });
     await waitUntilReady(ctx);
     const info = await page.evaluate(sceneProbe, { action: 'info' });
     const { rows, panels } = await captureRegion(ctx);

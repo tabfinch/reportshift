@@ -10,6 +10,8 @@ Fixed, all found by testing 1.0.0 on more dashboards:
 - **Grafana served from a sub-path** (`https://example.com/grafana`): reports failed although the connection test passed.
 - Dashboards with very many panels, and dashboards that refresh themselves faster than their queries answer, no longer
   fail with "did not finish loading within 90 seconds".
+- **A new dashboard on Grafana 11**: during its first minute Grafana lists it, but refuses to open it for a token. Reports
+  on it failed; now they wait.
 - The full tables at the end of the PDF show the panel's units, value mappings, column names and order instead of raw
   values. Tables of thousands of rows are laid out in seconds. The first 5,000 rows are printed, and the title then says
   how many there are.

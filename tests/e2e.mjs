@@ -193,6 +193,7 @@ async function runVersion(version) {
     writeFileSync(join(out, 'preview-oakline.pdf'), preview.body);
     check(previewPages[0].includes('Prepared for Oakline Dental'), 'the preview renders the chosen client');
 
+    // Reported on at once: for up to a minute Grafana 11 refuses to open a new dashboard, and the report waits for it.
     const servers = await saveServers(grafana, { picture: late.url });
     const pictures = await checkLayout(api, servers, out);
     check(showsColour(pictures[0], LATE.colour), 'Servers by region: the report waited for a picture that came three seconds late');
