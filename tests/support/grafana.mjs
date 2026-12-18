@@ -14,6 +14,7 @@ import { Readable } from 'node:stream';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, '..', 'fixtures');
 export const CACHE = process.env.GRAFANA_CACHE || join(tmpdir(), 'reportshift-grafana');
+const ARCH = process.arch === 'arm64' ? 'arm64' : 'amd64';
 
 function platform() {
   if (process.platform === 'win32') return { os: 'win', exe: 'grafana.exe' };
@@ -26,10 +27,10 @@ async function download(version) {
   const { os } = platform();
   const res = await fetch(`https://grafana.com/api/grafana/versions/${version}/packages`);
   if (!res.ok) throw new Error(`grafana.com has no packages for ${version} (${res.status})`);
-  const pkg = (await res.json()).items.find(p => p.os === os && p.arch === 'amd64' && p.url.endsWith('.tar.gz'));
-  if (!pkg) throw new Error(`No ${os} amd64 archive for Grafana ${version}`);
+  const pkg = (await res.json()).items.find(p => p.os === os && p.arch === ARCH && p.url.endsWith('.tar.gz'));
+  if (!pkg) throw new Error(`No ${os} ${ARCH} archive for Grafana ${version}`);
   mkdirSync(CACHE, { recursive: true });
-  const file = join(CACHE, `grafana_${version}_${os}_amd64.tar.gz`);
+  const file = join(CACHE, `grafana_${version}_${os}_${ARCH}.tar.gz`);
   if (!existsSync(file)) {
     console.log(`  downloading Grafana ${version} (${pkg.url})`);
     const r = await fetch(pkg.url);

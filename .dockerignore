@@ -1,6 +1,7 @@
 node_modules
 data
 tests
+docs
 .github
 *.md
 !README.md

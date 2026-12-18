@@ -1,6 +1,13 @@
 # ReportShift: scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through your own mail server.
 FROM node:22-bookworm-slim
 
+LABEL org.opencontainers.image.title="ReportShift" \
+      org.opencontainers.image.description="Scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through your own mail server" \
+      org.opencontainers.image.vendor="Tabfinch" \
+      org.opencontainers.image.url="https://tabfinch.com/reportshift.html" \
+      org.opencontainers.image.documentation="https://tabfinch.com/grafana-oss-pdf-reports.html" \
+      org.opencontainers.image.source="https://github.com/tabfinch/reportshift"
+
 # Chromium (only its headless shell) goes to a shared folder so the unprivileged user below can start it.
 # NODE_USE_ENV_PROXY makes the licence check follow HTTPS_PROXY when the customer's network needs one.
 ENV NODE_ENV=production \

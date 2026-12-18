@@ -13,7 +13,12 @@ one PDF per client, site or team from a single dashboard.
 Nothing leaves your network except a daily check of the licence key with Polar (Pro only). No telemetry, no
 account, no cloud service in between.
 
-Works with Grafana OSS 11.3 and newer, tested on 11.6, 12.4 and 13.4.
+Works with Grafana OSS 11.3 and newer, tested on 11.6, 12.4 and 13.4. The image runs on amd64 and arm64.
+
+![The second page of a monthly report: availability, requests, response time and open incidents on top, a graph of requests per minute, response times by service, and the month's incidents](docs/report.webp)
+
+One page of a client's monthly report, from a sample with invented companies.
+[See the whole report (PDF)](https://tabfinch.com/files/reportshift/sample-report.pdf).
 
 ## Start
 
