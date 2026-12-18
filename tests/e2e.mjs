@@ -193,8 +193,11 @@ async function runVersion(version) {
     writeFileSync(join(out, 'preview-oakline.pdf'), preview.body);
     check(previewPages[0].includes('Prepared for Oakline Dental'), 'the preview renders the chosen client');
 
-    const pictures = await checkLayout(api, await saveServers(grafana, { picture: late.url }), out);
+    const servers = await saveServers(grafana, { picture: late.url });
+    const pictures = await checkLayout(api, servers, out);
     check(showsColour(pictures[0], LATE.colour), 'Servers by region: the report waited for a picture that came three seconds late');
+    const copies = pictures.slice(2, 2 + servers.colours.length);
+    check(copies.every((p, i) => servers.colours.every((rgb, k) => showsColour(p, rgb) === (i === k))), 'Servers by region: each copy of a repeated panel shows its own region');
     if (Number(version.split('.')[0]) >= 13) await checkLayout(api, await saveTabs(grafana), out);
 
     const broken = await api('POST', '/api/schedules', {

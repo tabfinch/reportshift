@@ -1,7 +1,8 @@
 // Dashboards that the fixture leaves out, made through Grafana's API: what dashboards of servers look like, and the
 // layouts of Grafana 13 (tabs, rows inside tabs, auto grids). Every table and title names its region, so a report that
 // mixes up the copies of a row or a tab shows it.
-const REGIONS = ['Frankfurt', 'Dublin', 'Virginia'];
+const COLOURS = { Frankfurt: [170, 60, 200], Dublin: [20, 130, 200], Virginia: [230, 120, 20] };
+const REGIONS = Object.keys(COLOURS);
 const TESTDATA = { type: 'grafana-testdata-datasource', uid: 'testdata' };
 const ALL = { text: ['All'], value: ['$__all'] };
 
@@ -17,7 +18,7 @@ async function call(grafana, path, body) {
   if (!r.ok) throw new Error(`${path}: ${r.status} ${(await r.text()).slice(0, 400)}`);
 }
 
-// A row for each region, six collapsed rows that make the page longer than ReportShift's largest window, a text panel with
+// A panel in each region's colour, a row for each region, six collapsed rows that make the page longer than ReportShift's largest window, a text panel with
 // a picture from the given address, and a dashboard that refreshes itself faster than its slowest query answers. The
 // tables have what a saved table panel has: units, mapped values and an order.
 export async function saveServers(grafana, { picture }) {
@@ -27,18 +28,23 @@ export async function saveServers(grafana, { picture }) {
   const panels = [
     panel('text', '', { x: 0, y: 0, w: 12, h: 4 }, null, { options: { mode: 'markdown', content: `All servers, **every region**.\n\n![Logo](${picture})` } }),
     panel('timeseries', 'A slow query', { x: 12, y: 0, w: 12, h: 4 }, { refId: 'A', datasource: TESTDATA, scenarioId: 'slow_query', stringInput: '6s' }),
-    { id: ++id, type: 'row', title: 'Region $region', repeat: 'region', collapsed: false, gridPos: { x: 0, y: 4, w: 24, h: 1 }, panels: [] },
-    panel('table', 'Hosts', { x: 0, y: 5, w: 12, h: 5 }, { ...TABLE, csvContent: ['Host,Region,CPU,State', ...Array.from({ length: 12 }, (_, i) => `$region-host-${String(i + 1).padStart(2, '0')},$region,${31 + i},${i % 4 ? 1 : 0}`)].join('\n') }, {
+    panel('stat', 'State of $region', { x: 0, y: 4, w: 8, h: 3 }, { ...TABLE, csvContent: 'State\n$region' }, {
+      repeat: 'region', repeatDirection: 'h', maxPerRow: 3,
+      options: { colorMode: 'background_solid', graphMode: 'none', reduceOptions: { calcs: ['lastNotNull'], fields: '/.*/', values: false } },
+      fieldConfig: { defaults: { mappings: [{ type: 'value', options: Object.fromEntries(REGIONS.map((r, index) => [r, { color: `rgb(${COLOURS[r].join(', ')})`, index }])) }] }, overrides: [] },
+    }),
+    { id: ++id, type: 'row', title: 'Region $region', repeat: 'region', collapsed: false, gridPos: { x: 0, y: 7, w: 24, h: 1 }, panels: [] },
+    panel('table', 'Hosts', { x: 0, y: 8, w: 12, h: 5 }, { ...TABLE, csvContent: ['Host,Region,CPU,State', ...Array.from({ length: 12 }, (_, i) => `$region-host-${String(i + 1).padStart(2, '0')},$region,${31 + i},${i % 4 ? 1 : 0}`)].join('\n') }, {
       options: { sortBy: [{ displayName: 'CPU', desc: true }] },
       fieldConfig: { defaults: {}, overrides: [
         { matcher: { id: 'byName', options: 'CPU' }, properties: [{ id: 'unit', value: 'percent' }, { id: 'decimals', value: 1 }] },
         { matcher: { id: 'byName', options: 'State' }, properties: [{ id: 'mappings', value: [{ type: 'value', options: { 0: { text: 'Down', index: 0 }, 1: { text: 'Up', index: 1 } } }] }] },
       ] },
     }),
-    panel('timeseries', 'Load in $region', { x: 12, y: 5, w: 12, h: 5 }, walk('Load')),
+    panel('timeseries', 'Load in $region', { x: 12, y: 8, w: 12, h: 5 }, walk('Load')),
     ...collapsed.map((title, r) => ({
-      id: ++id, type: 'row', title, collapsed: true, gridPos: { x: 0, y: 10 + r, w: 24, h: 1 },
-      panels: [0, 1, 2, 3].map(i => panel('timeseries', `${title} ${i + 1}`, { x: (i % 2) * 12, y: 11 + r + Math.floor(i / 2) * 10, w: 12, h: 10 }, walk(title))),
+      id: ++id, type: 'row', title, collapsed: true, gridPos: { x: 0, y: 13 + r, w: 24, h: 1 },
+      panels: [0, 1, 2, 3].map(i => panel('timeseries', `${title} ${i + 1}`, { x: (i % 2) * 12, y: 14 + r + Math.floor(i / 2) * 10, w: 12, h: 10 }, walk(title))),
     })),
   ];
   await call(grafana, '/api/dashboards/db', {
@@ -48,7 +54,7 @@ export async function saveServers(grafana, { picture }) {
       templating: { list: [{ name: 'region', label: 'Region', type: 'custom', query: REGIONS.join(','), multi: true, includeAll: true, current: ALL, options: [] }] },
     },
   });
-  return { uid: 'servers', title: 'Servers by region', pictures: 2 + 2 * REGIONS.length + 4 * collapsed.length, sections: [...REGIONS.map(r => `Region ${r}`), ...collapsed], tables: REGIONS.map(r => [`Region ${r} · Hosts`, `${r}-host-12 ${r} 42.0% Up ${r}-host-11`, `${r}-host-01 ${r} 31.0% Down`]) };
+  return { uid: 'servers', title: 'Servers by region', pictures: 2 + 3 * REGIONS.length + 4 * collapsed.length, colours: Object.values(COLOURS), sections: [...REGIONS.map(r => `Region ${r}`), ...collapsed], tables: REGIONS.map(r => [`Region ${r} · Hosts`, `${r}-host-12 ${r} 42.0% Up ${r}-host-11`, `${r}-host-01 ${r} 31.0% Down`]) };
 }
 
 // Grafana 13: a tab repeated for each region, a tab with a repeated row and with tabs of its own, a tab that a rule
