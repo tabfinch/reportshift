@@ -2,8 +2,8 @@
 
 Copyright © 2026 Piotr Ogonowski, trading as Tabfinch (https://tabfinch.com). All rights reserved.
 
-ReportShift is commercial software. Its code is readable inside the container image so that you can check what
-runs in your network; being readable does not make it open source.
+ReportShift is commercial software. You can read its code, at https://github.com/tabfinch/reportshift and inside the
+container image, to check what runs in your network; being readable does not make it open source.
 
 ## Free plan
 

@@ -2,7 +2,7 @@
 # Every push: unit tests, the image, and the end-to-end tests run against that image with Grafana OSS 11, 12 and 13,
 # on amd64 and on arm64.
 # A tag such as v1.0.0 also publishes the two images that passed, joined in GitHub Container Registry under the tags
-# 1.0.0, 1.0, 1 and latest.
+# 1.0.0, 1.0, 1 and latest. Then clean machines pull it with docker-compose.yml, as a customer does.
 name: image
 
 on:
@@ -94,3 +94,26 @@ jobs:
           docker buildx imagetools inspect "$IMAGE:$version"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Not signed in to any registry, so this fails while the package is private.
+  quickstart:
+    name: quickstart (${{ matrix.arch }})
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --detach --wait --wait-timeout 120
+      - name: It is this version, and its window answers
+        run: |
+          docker compose logs --no-log-prefix
+          docker compose logs --no-log-prefix | grep --fixed-strings "ReportShift ${GITHUB_REF_NAME#v} is listening"
+          curl --fail --silent --show-error http://localhost:8686/ | grep --fixed-strings "<title>"
