@@ -87,9 +87,6 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           docker buildx imagetools create \
             --tag "$IMAGE:$version" --tag "$IMAGE:${version%.*}" --tag "$IMAGE:${version%%.*}" --tag "$IMAGE:latest" \
-            --annotation "index:org.opencontainers.image.title=ReportShift" \
-            --annotation "index:org.opencontainers.image.description=Scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through your own mail server" \
-            --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
           docker buildx imagetools inspect "$IMAGE:$version"
         env:
@@ -97,7 +94,6 @@ jobs:
 
   # Not signed in to any registry, so this fails while the package is private.
   quickstart:
-    name: quickstart (${{ matrix.arch }})
     needs: publish
     strategy:
       fail-fast: false
