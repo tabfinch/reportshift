@@ -1,6 +1,6 @@
 {
   "name": "reportshift",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through your own mail server.",
   "type": "module",

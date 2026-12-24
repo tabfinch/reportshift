@@ -1,0 +1,66 @@
+# The availability dashboard with 70 days of made-up data, Grafana OSS, ReportShift and a mailbox for trying it out:
+#   docker compose up -d
+#
+# Grafana      http://localhost:3000   user admin, password admin
+# ReportShift  http://localhost:8686   choose a password, then paste a Grafana token (see README.md in this folder)
+# Mailbox      http://localhost:8025   every mail ReportShift sends lands here and goes nowhere else
+services:
+  # Writes the made-up data once; Prometheus starts when it is done.
+  demo-data:
+    image: prom/prometheus:v3.17.0
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        [ -e /prometheus/ready ] && exit 0
+        sh /demo-data.sh > /prometheus/demo.om
+        promtool tsdb create-blocks-from --max-block-duration=486h openmetrics /prometheus/demo.om /prometheus
+        rm /prometheus/demo.om
+        touch /prometheus/ready
+    volumes:
+      - ./demo-data.sh:/demo-data.sh:ro
+      - prometheus-data:/prometheus
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=400d"]
+    volumes:
+      - prometheus-data:/prometheus
+    depends_on:
+      demo-data:
+        condition: service_completed_successfully
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./availability-report.json:/var/lib/grafana/dashboards/availability-report.json:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  reportshift:
+    image: ghcr.io/tabfinch/reportshift:1
+    ports:
+      - "8686:8686"
+    environment:
+      TZ: Europe/London
+      GRAFANA_URL: http://grafana:3000
+      SMTP_HOST: mailbox
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
+      SMTP_FROM: reports@example.com
+    volumes:
+      - reportshift-data:/data
+
+  mailbox:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "8025:8025"
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  reportshift-data:

@@ -55,6 +55,13 @@ test('toCsv with a semicolon separator quotes semicolons, not commas', () => {
   assert.equal(toCsv(t, { separator: ';' }).slice(1), '"a;b";c\r\n"x;y";1.5\r\nx,y;2\r\n');
 });
 
+test('toCsv keeps texts that Excel would run as formulas as texts, and negative numbers as numbers', () => {
+  const texts = ['=1+1', '+48 123 456', '-none', '@anna', '-', '-12.5', '-3,5', 'a=b', '=HYPERLINK("http://x.example","y")'];
+  const t = { title: 't', columns: [{ name: '=sum', kind: 'text' }, { name: 'n', kind: 'number' }], rows: texts.map(s => [s, -5]) };
+  assert.deepEqual(toCsv(t, { separator: ';' }).slice(1).trimEnd().split('\r\n'), ["'=sum;n", "'=1+1;-5", "'+48 123 456;-5", "'-none;-5", "'@anna;-5",
+    '-;-5', '-12.5;-5', '-3,5;-5', 'a=b;-5', `"'=HYPERLINK(""http://x.example"",""y"")";-5`]);
+});
+
 test('toCsv writes objects as JSON and zero and false as values', () => {
   const t = { title: 'T', columns: [{ name: 'o', kind: 'text' }, { name: 'z', kind: 'number' }, { name: 'b', kind: 'bool' }], rows: [[{ a: 1 }, 0, false]] };
   assert.equal(toCsv(t, {}).slice(1), 'o,z,b\r\n"{""a"":1}",0,false\r\n');

@@ -1,0 +1,112 @@
+# ReportShift in Kubernetes, in the namespace where Grafana runs:
+#   kubectl -n monitoring apply -f reportshift.yaml
+#   kubectl -n monitoring port-forward service/reportshift 8686
+# then open http://localhost:8686. Everything can be set in the window; what the Secret below holds is locked there.
+#
+# Optional, to keep passwords in a Secret instead of the window (any variable of the README's table works):
+#   kubectl -n monitoring create secret generic reportshift \
+#     --from-literal=ADMIN_PASSWORD=... --from-literal=GRAFANA_TOKEN=glsa_... --from-literal=SMTP_PASSWORD=...
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: reportshift-data
+  labels:
+    app.kubernetes.io/name: reportshift
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reportshift
+  labels:
+    app.kubernetes.io/name: reportshift
+spec:
+  # The schedule runs inside the container: a second copy would send every report twice.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reportshift
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reportshift
+    spec:
+      # Without this, a Service named "smtp" would set SMTP_PORT to an address such as tcp://10.0.0.7:25.
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reportshift
+          image: ghcr.io/tabfinch/reportshift:1
+          ports:
+            - name: http
+              containerPort: 8686
+          env:
+            - name: TZ
+              value: Europe/London
+            # Grafana's Service, as this pod sees it.
+            - name: GRAFANA_URL
+              value: http://grafana
+          envFrom:
+            - secretRef:
+                name: reportshift
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: reportshift-data
+        # Chromium's working files.
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reportshift
+  labels:
+    app.kubernetes.io/name: reportshift
+spec:
+  selector:
+    app.kubernetes.io/name: reportshift
+  ports:
+    - name: http
+      port: 8686
+      targetPort: http

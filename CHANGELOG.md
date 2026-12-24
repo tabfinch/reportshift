@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.2
+
+- **CSV files**: a text that begins with `=`, `+` or `-`, such as a ticket titled `=HYPERLINK(…)`, could become a formula or
+  an error when Excel opened the file. Such texts, and those with `@`, now have an apostrophe in front and stay texts.
+  Numbers and Excel workbooks were never affected.
+
 ## 1.0.1
 
 Fixed, all found by testing 1.0.0 on more dashboards:

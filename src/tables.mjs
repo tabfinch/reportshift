@@ -24,11 +24,16 @@ function plain(v, kind, tz) {
   return v;
 }
 
+// Excel runs a text such as =HYPERLINK(…) or -none in a CSV file as a formula, and a ticket's title can come from
+// anybody. An apostrophe in front keeps it a text; a dash alone and a negative number stay as they are.
+const noFormula = v => (typeof v === 'string' && /^[=+\-@]/.test(v) && !/^-[\d.,]*$/.test(v) ? "'" + v : v);
+
 // UTF-8 with a byte-order mark, so Excel opens accented names correctly on a double click. Semicolon is the
 // separator Excel expects in much of Europe.
 export function toCsv(table, { tz = 'UTC', separator = ',' } = {}) {
-  const lines = [table.columns.map(c => csvCell(c.name, separator)).join(separator)];
-  for (const row of table.rows) lines.push(row.map((v, i) => csvCell(plain(v, table.columns[i].kind, tz), separator)).join(separator));
+  const cell = v => csvCell(noFormula(v), separator);
+  const lines = [table.columns.map(c => cell(c.name)).join(separator)];
+  for (const row of table.rows) lines.push(row.map((v, i) => cell(plain(v, table.columns[i].kind, tz))).join(separator));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
 

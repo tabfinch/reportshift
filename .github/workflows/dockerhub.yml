@@ -1,0 +1,54 @@
+# Copies a published image from GitHub Container Registry to Docker Hub, the only registry that Docker Desktop and the
+# container apps of Synology and QNAP search, and writes the README there. Runs after a release that passed every test,
+# or by hand for the newest version. It needs the repository variable DOCKERHUB_USER and the secret DOCKERHUB_TOKEN, a
+# Docker Hub access token that may read, write and delete (no smaller one may change the description). Without the
+# variable it does nothing.
+name: docker hub
+
+on:
+  workflow_run:
+    workflows: [image]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The newest version in GitHub Container Registry, such as 1.0.1
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    if: >-
+      vars.DOCKERHUB_USER != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FROM: ghcr.io/${{ github.repository_owner }}/reportshift
+      DOCKERHUB_USER: ${{ vars.DOCKERHUB_USER }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      VERSION: ${{ inputs.version || github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy both architectures under the version's tags
+        run: |
+          version="${VERSION#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: $version"; exit 1; }
+          to="docker.io/$DOCKERHUB_USER/reportshift"
+          echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USER" --password-stdin
+          docker buildx imagetools create \
+            --tag "$to:$version" --tag "$to:${version%.*}" --tag "$to:${version%%.*}" --tag "$to:latest" "$FROM:$version"
+          docker buildx imagetools inspect "$to:$version"
+      - name: README and short description
+        run: |
+          # Links inside the repository work only on GitHub, so they get their full address.
+          site="https://github.com/$GITHUB_REPOSITORY/blob/main" raw="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main"
+          sed -E -e "s#!\[([^]]*)\]\(([^):]+)\)#![\1]($raw/\2)#g" -e "s#([^!]|^)\[([^]]*)\]\(([^):\#]+)(\#[^)]*)?\)#\1[\2]($site/\3\4)#g" README.md > hub.md
+          jwt=$(jq --null-input '{username: env.DOCKERHUB_USER, password: env.DOCKERHUB_TOKEN}' \
+            | curl --fail --silent --show-error --header 'Content-Type: application/json' --data @- https://hub.docker.com/v2/users/login | jq --raw-output .token)
+          jq --null-input --rawfile full hub.md \
+            '{description: "Scheduled PDF, CSV and Excel reports from Grafana OSS dashboards, sent through your own mail server", full_description: $full}' \
+            | curl --fail --silent --show-error --request PATCH --header "Authorization: JWT $jwt" --header 'Content-Type: application/json' \
+              --data @- "https://hub.docker.com/v2/repositories/$DOCKERHUB_USER/reportshift/" --output /dev/null
