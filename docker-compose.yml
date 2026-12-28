@@ -5,12 +5,15 @@ services:
     restart: unless-stopped
     ports:
       - "8686:8686"
+    # Lets http://host.docker.internal:3000 reach a Grafana that runs on this machine outside Docker.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       # The time zone new reports start in; each report can have its own.
       TZ: Europe/London
       # Everything else can be set in the window. Values given here win and appear there as locked:
       # GRAFANA_URL: http://grafana:3000
-      # GRAFANA_TOKEN: glsa_...
+      # GRAFANA_TOKEN: glsa_...        (or GRAFANA_TOKEN_FILE: a file that holds it, such as a Docker secret)
       # SMTP_HOST: smtp.example.com
       # SMTP_PORT: "587"
       # SMTP_SECURITY: starttls

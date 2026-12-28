@@ -36,29 +36,39 @@ export async function renderSettings(main, ctx, initial) {
   function grafana() {
     const g = ov.settings.grafana;
     const url = input({ type: 'url', value: g.url, spellcheck: 'false', autocomplete: 'off', placeholder: 'http://grafana:3000' });
-    const urlField = field({ label: 'Address', control: url, help: lock('grafana.url', url) || 'The address the container can reach, for example http://grafana:3000 when both run in the same Docker network.' });
+    const urlField = field({ label: 'Address', control: url, help: lock('grafana.url', url) || 'As the container sees it: http://grafana:3000 in the same Docker network, http://host.docker.internal:3000 for a Grafana on the same machine. Not localhost, which is the container itself.' });
     const token = passwordInput({ autocomplete: 'off', placeholder: g.hasToken ? 'Saved. Paste a new token only to replace it.' : '' });
     const tokenField = field({
       label: 'Service account token', control: token.wrap,
       help: lock('grafana.token', token.input) || 'In Grafana: Administration › Users and access › Service accounts. Add a service account with the Viewer role, then add a token to it.',
     });
+    // Asked only about an https address, where it can matter.
+    const allowBox = h('input', { type: 'checkbox', checked: g.allowInvalidCert });
+    const allow = h('div', { class: 'field' }, h('label', { class: 'choice' }, allowBox, h('span', {}, 'Accept a self-signed certificate')),
+      h('p', { class: 'help' }, lock('grafana.allowInvalidCert', allowBox) || 'Only for your own Grafana inside your network, whose certificate is not signed by a public authority.'));
+    const showAllow = () => { allow.hidden = !/^\s*https:/i.test(url.value); };
+    url.addEventListener('input', showAllow);
+    showAllow();
     const result = h('div', { class: 'section-result', 'aria-live': 'polite' },
       g.version ? h('p', {}, statusText('Connected', 'ok'), ` to Grafana ${g.version}, organization ${g.orgId}.`) : null);
     const save = button('Test and save', { kind: 'primary', type: 'submit' });
-    const form = h('form', { class: 'stack', novalidate: true }, urlField.el, tokenField.el, actions(save), result);
+    const form = h('form', { class: 'stack', novalidate: true }, urlField.el, allow, tokenField.el, actions(save), result);
     form.addEventListener('submit', e => {
       e.preventDefault();
       once(save, async () => {
         const p = progress('Testing the connection to Grafana');
         put(result, p.el);
         try {
-          const info = await api('POST', 'grafana/test', { url: url.value.trim(), token: token.input.value.trim(), save: true });
+          const info = await api('POST', 'grafana/test', { url: url.value.trim(), token: token.input.value.trim(), allowInvalidCert: allowBox.checked && !allow.hidden, save: true });
           token.input.value = '';
           token.input.placeholder = 'Saved. Paste a new token only to replace it.';
           put(result, 
             h('p', {}, statusText('Connected', 'ok'), ` to Grafana ${info.version}${info.edition ? ` (${info.edition})` : ''}, organization “${info.orgName}”, ${plural(info.dashboards, 'dashboard')} this token can see. Saved.`),
             info.admin ? notice('warn', h('p', {}, 'This token can do more than view dashboards. ReportShift needs only the Viewer role; a token from a Viewer service account limits what a leaked token could do.')) : null,
-            info.supported ? null : notice('error', h('p', {}, `ReportShift needs Grafana 11.3 or newer, and this is ${info.version}. Reports cannot be made until Grafana is updated.`)));
+            info.supported ? null : notice('error', h('p', {}, `ReportShift needs Grafana 11.3 or newer, and this is ${info.version}. Reports cannot be made until Grafana is updated.`)),
+            // The way on for somebody setting this up, who came here from the first step.
+            info.supported && info.dashboards && !state.overview.schedules.length ? h('p', {}, h('a', { class: 'btn btn-secondary', href: '#/reports/new' }, 'Create the first report')) : null,
+            info.dashboards ? null : notice('warn', h('p', {}, 'This token sees no dashboards. In Grafana, check that the service account has the Viewer role and may view the folders of your dashboards.')));
           announce(`Connected to Grafana ${info.version}. Saved.`);
           await loadOverview();
         } catch (err) {
@@ -102,7 +112,7 @@ export async function renderSettings(main, ctx, initial) {
     };
     if (locked['smtp.password']) clear.hidden = true;
     const allow = h('div', { class: 'field' }, h('label', { class: 'choice' }, allowBox, h('span', {}, 'Accept a self-signed certificate')),
-      h('p', { class: 'help' }, 'Only for your own mail server inside your network, whose certificate is not signed by a public authority.'));
+      h('p', { class: 'help' }, lock('smtp.allowInvalidCert', allowBox) || 'Only for your own mail server inside your network, whose certificate is not signed by a public authority.'));
     const saveBtn = button('Save mail settings', { kind: 'primary', type: 'submit' });
     const result = h('div', { class: 'section-result', 'aria-live': 'polite' });
     const testTo = input({ type: 'email', value: rememberedTestAddress(), spellcheck: 'false', autocomplete: 'email' });
@@ -281,7 +291,7 @@ export async function renderSettings(main, ctx, initial) {
       const o = state.overview;
       const l = o.license;
       const env = o.settings.locked['license.key'];
-      const freeLine = `The free plan sends ${plural(o.product.freeSchedules, 'scheduled report')} as a PDF, with “Made with ReportShift” in the footer. Pro sends any number, one PDF per value of a variable, CSV and Excel files, without that line.`;
+      const freeLine = `The free plan sends ${plural(o.product.freeSchedules, 'scheduled report')} as a PDF, with “Made with ReportShift” in the footer. Pro sends any number, one PDF per value of a variable, CSV and Excel files, without that line. To see it before you buy, press Send test to me in any report: the test goes only to you.`;
       const parts = [];
       const rows = [['Plan', l.pro ? 'Pro' : 'Free']];
       if (l.key) {

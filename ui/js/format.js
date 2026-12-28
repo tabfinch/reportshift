@@ -72,6 +72,7 @@ export const TRIGGERS = { schedule: 'On schedule', manual: 'Sent now', test: 'Te
 // Mail errors arrive in the words of the mail library or the server; the common ones, said plainly. Each names the
 // mail server, because the history shows them away from the mail settings.
 const MAIL_ERRORS = [
+  [/STARTTLS/, 'This mail server does not offer STARTTLS. In the mail settings, set Security to TLS (usually port 465) or, for a server inside your network, to None.'],
   [/ECONNREFUSED/, 'Nothing answered at the mail server’s address and port.'],
   [/ENOTFOUND|EAI_AGAIN|getaddrinfo/, 'The mail server’s name was not found. Check its spelling, and that the container can look it up.'],
   [/Invalid login|EAUTH|\b535\b|authentication failed|not accepted/i, 'The mail server did not accept the user name or password.'],

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'reportshift-jobs-'));
 process.env.DATA_DIR = dir;
 const store = await import('../../src/store.mjs');
-const { planProblem, deliveries, isPro } = await import('../../src/jobs.mjs');
+const { planProblem, deliveries, testDeliveries, isPro } = await import('../../src/jobs.mjs');
 
 before(() => { store.load(); });
 after(() => { rmSync(dir, { recursive: true, force: true }); });
@@ -142,4 +142,14 @@ test('deliveries: an entry without recipients goes to the main ones with fallbac
   assert.deepEqual(skip.map(d => d.to), [[], [], ['c@x.com']]);
   const unset = deliveries({ to: 'boss@x.com', split: { variable: 'v', entries } });
   assert.deepEqual(unset.map(d => d.to), [[], [], ['c@x.com']]);
+});
+
+test('free plan: a test covers the first three values that somebody gets, with Pro all of them', () => {
+  const entries = ['a', 'b', 'c', 'd', 'e'].map(value => ({ value, to: value === 'b' ? '' : `${value}@x.com` }));
+  const split = { to: '', split: { variable: 'client', fallback: 'skip', entries }, attach: { data: 'xlsx' } };
+  assert.deepEqual(testDeliveries(split, false).map(d => d.value), ['a', 'c', 'd']);
+  assert.equal(testDeliveries(split, true).length, 5);
+  // with the main recipients as the fallback, every value has somebody
+  assert.deepEqual(testDeliveries({ ...split, to: 'boss@x.com', split: { ...split.split, fallback: 'main' } }, false).map(d => d.value), ['a', 'b', 'c']);
+  assert.deepEqual(testDeliveries({ to: 'a@x.com' }, false), [{ value: null, text: null, to: ['a@x.com'] }]);
 });

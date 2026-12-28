@@ -44,7 +44,7 @@ function ymd(ms, tz) {
 function grafanaSettings() {
   const g = store.effective().grafana;
   if (!g.url || !g.token) throw new Error('Connect ReportShift to Grafana first (Settings → Grafana).');
-  return { url: g.url.replace(/\/+$/, ''), token: g.token, orgId: g.orgId || null };
+  return { url: g.url.replace(/\/+$/, ''), token: g.token, orgId: g.orgId || null, allowInvalidCert: !!g.allowInvalidCert };
 }
 
 // Who gets what: one delivery, or one per value of the split variable.
@@ -72,7 +72,7 @@ export async function buildFiles(browser, schedule, delivery, { range, tz, lang,
   const layout = { paper: schedule.layout?.paper || 'A4', orientation: schedule.layout?.orientation || 'landscape', cover: schedule.layout?.cover !== false };
   const vars = { ...(schedule.vars || {}) };
   if (delivery.value != null) vars[schedule.split.variable] = delivery.value;
-  const wantData = schedule.attach?.data && schedule.attach.data !== 'none' && pro;
+  const wantData = hasData(schedule); // whether the plan lets them out is decided before (planProblem)
   const capture = await captureDashboard(browser, grafana, schedule.dashboard.uid, {
     from: range.from, to: range.to, tz, vars, width: renderWidth(layout.paper, layout.orientation),
     expandRows: schedule.layout?.expandRows !== false, withData: true, locale: lang,
@@ -145,6 +145,13 @@ async function withRetry(fn, delays) {
   throw last;
 }
 
+// What a test covers. Pro's features can be seen before they are bought: on the free plan a test of any report goes
+// out as Pro would send it, table files included, for the first few values of a split.
+export function testDeliveries(schedule, pro = isPro()) {
+  const list = deliveries(schedule);
+  return pro || !splits(schedule) ? list : list.filter(d => d.to.length).slice(0, PRODUCT.free.testValues);
+}
+
 // One run of a schedule. testTo sends everything to that address instead of the real recipients.
 export async function runSchedule(scheduleId, { trigger = 'schedule', testTo = null, retryDelays = [60e3, 180e3] } = {}) {
   const schedule = store.get().schedules.find(s => s.id === scheduleId);
@@ -161,7 +168,7 @@ export async function runSchedule(scheduleId, { trigger = 'schedule', testTo = n
     return { status, error, historyId: entry.id };
   };
   const pro = isPro();
-  const problem = planProblem(schedule, pro);
+  const problem = testTo ? null : planProblem(schedule, pro);
   if (problem) {
     const result = finish('blocked', problem);
     if (trigger === 'schedule') await alert(schedule, problem);
@@ -176,7 +183,7 @@ export async function runSchedule(scheduleId, { trigger = 'schedule', testTo = n
     const client = grafanaClient(grafana);
     if (!(await client.find(schedule.dashboard.uid))) throw Object.assign(new Error('The dashboard was deleted, or the token can no longer see it.'), { permanent: true });
     const { tz, lang, range } = scheduleContext(schedule, started);
-    const list = deliveries(schedule);
+    const list = testTo ? testDeliveries(schedule, pro) : deliveries(schedule);
     if (!list.length) throw new Error('No recipients: add an address for at least one value.');
     browser = await launchBrowser();
     for (const d of list) {

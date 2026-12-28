@@ -28,22 +28,15 @@ docker compose up -d
 ```
 
 Grafana is at http://localhost:3000 (admin / admin) with the dashboard in the folder list, ReportShift at
-http://localhost:8686, and a mailbox that catches every mail at http://localhost:8025. For a first report:
+http://localhost:8686, and a mailbox that catches every mail at http://localhost:8025. ReportShift is already connected to
+both, with a token that can only view dashboards. For a first report:
 
-1. Make a token that can only read Grafana:
+1. Open ReportShift, choose a password and press **Create a report**.
+2. Choose the dashboard **Monthly availability report** and the period *previous month*, and press **Preview PDF**.
+3. Enter any address under **To** and press **Send test to me**. The e-mail is in the mailbox within seconds.
 
-   ```sh
-   id=$(curl -s -u admin:admin -H 'Content-Type: application/json' \
-     -d '{"name":"reportshift","role":"Viewer"}' http://localhost:3000/api/serviceaccounts \
-     | grep -o '"id":[0-9]*' | cut -d: -f2)
-   curl -s -u admin:admin -H 'Content-Type: application/json' \
-     -d '{"name":"reportshift"}' http://localhost:3000/api/serviceaccounts/$id/tokens
-   ```
-
-2. Open ReportShift, choose a password, and paste the `glsa_…` token in **Settings → Grafana**. Grafana's address and the
-   mail server are already filled in.
-3. Create a report from **Monthly availability report**, choose a client and *previous month*, and send it. It arrives in the
-   mailbox within seconds.
+To see one report per client, choose **One report per value of a variable** under Recipients. On the free plan a test sends
+you the first three.
 
 For real reports, set an alert address in **Settings → Defaults**. A scheduled report that fails is tried again; if it still
 cannot be sent, that address gets the reason.

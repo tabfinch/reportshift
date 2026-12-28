@@ -71,7 +71,7 @@ function adminHash() {
 function settingsView() {
   const s = store.effective();
   return {
-    grafana: { url: s.grafana.url, hasToken: !!s.grafana.token, orgId: s.grafana.orgId, version: s.grafana.version },
+    grafana: { url: s.grafana.url, hasToken: !!s.grafana.token, orgId: s.grafana.orgId, version: s.grafana.version, allowInvalidCert: !!s.grafana.allowInvalidCert },
     smtp: { ...s.smtp, password: undefined, hasPassword: !!s.smtp.password },
     branding: { company: s.branding.company, accent: s.branding.accent, footer: s.branding.footer, hasLogo: !!s.branding.logo },
     defaults: s.defaults,
@@ -157,13 +157,13 @@ const routes = [];
 const route = (method, pattern, handler, { open = false } = {}) => routes.push({ method, pattern: new RegExp(`^${pattern}$`), handler, open });
 
 route('GET', '/api/session', async req => ({
-  setup: !adminHash() && !process.env.ADMIN_PASSWORD,
+  setup: !adminHash() && !store.envValue('ADMIN_PASSWORD'),
   authenticated: auth.checkSession(cookieOf(req)),
   version: PRODUCT.version,
 }), { open: true });
 
 route('POST', '/api/setup', async (req, res, body) => {
-  if (adminHash() || process.env.ADMIN_PASSWORD) throw new HttpError(409, 'The password is already set.');
+  if (adminHash() || store.envValue('ADMIN_PASSWORD')) throw new HttpError(409, 'The password is already set.');
   const problem = auth.passwordProblem(body.password);
   if (problem) throw new HttpError(400, problem);
   store.update(s => { s.admin.passwordHash = auth.hashPassword(body.password); });
@@ -173,8 +173,9 @@ route('POST', '/api/setup', async (req, res, body) => {
 route('POST', '/api/login', async (req, res, body) => {
   const ip = req.socket.remoteAddress || '';
   if (!auth.loginAllowed(ip)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-  const ok = process.env.ADMIN_PASSWORD
-    ? auth.samePassword(body.password, process.env.ADMIN_PASSWORD)
+  const fromEnv = store.envValue('ADMIN_PASSWORD');
+  const ok = fromEnv
+    ? auth.samePassword(body.password, fromEnv)
     : auth.verifyPassword(body.password || '', adminHash());
   if (!ok) { auth.loginFailed(ip); throw new HttpError(401, 'That password is not right.'); }
   auth.loginSucceeded(ip);
@@ -186,7 +187,7 @@ route('POST', '/api/logout', async req => { auth.endSession(cookieOf(req)); retu
 route('GET', '/api/overview', async () => {
   const st = store.get();
   return {
-    product: { name: PRODUCT.name, version: PRODUCT.version, site: PRODUCT.site, buyUrl: PRODUCT.buyUrl, guide: PRODUCT.guide, support: PRODUCT.support, freeSchedules: PRODUCT.free.schedules, licensing: license.configured() },
+    product: { name: PRODUCT.name, version: PRODUCT.version, site: PRODUCT.site, buyUrl: PRODUCT.buyUrl, guide: PRODUCT.guide, support: PRODUCT.support, freeSchedules: PRODUCT.free.schedules, freeTestValues: PRODUCT.free.testValues, licensing: license.configured() },
     settings: settingsView(),
     license: license.view(st.license),
     schedules: st.schedules.map(scheduleView),
@@ -202,11 +203,13 @@ route('POST', '/api/grafana/test', async (req, res, body) => {
   const locked = store.envLocked();
   const url = locked['grafana.url'] ? s.url : body.url ?? s.url;
   const token = locked['grafana.token'] ? s.token : body.token || s.token;
-  const info = await grafanaClient({ url, token }).check();
+  const allowInvalidCert = locked['grafana.allowInvalidCert'] || body.allowInvalidCert === undefined ? !!s.allowInvalidCert : !!body.allowInvalidCert;
+  const info = await grafanaClient({ url, token, allowInvalidCert }).check();
   if (body.save) {
     store.update(st => {
       if (!locked['grafana.url']) st.grafana.url = String(url).trim().replace(/\/+$/, '');
       if (!locked['grafana.token'] && body.token) st.grafana.token = String(body.token).trim();
+      if (!locked['grafana.allowInvalidCert']) st.grafana.allowInvalidCert = allowInvalidCert;
       st.grafana.orgId = info.orgId;
       st.grafana.version = info.version;
     });
@@ -227,7 +230,7 @@ route('GET', '/api/dashboards/([^/]+)', async (req, res, body, m) => {
   if (!found) throw new HttpError(404, 'Grafana has no such dashboard, or the token cannot see it.');
   const browser = await launchBrowser();
   try {
-    const info = await inspectDashboard(browser, { url: g.url, token: g.token, orgId: g.orgId }, uid);
+    const info = await inspectDashboard(browser, { url: g.url, token: g.token, orgId: g.orgId, allowInvalidCert: g.allowInvalidCert }, uid);
     return { ...info, folder: found.folder };
   } finally {
     await browser.close();
@@ -437,7 +440,9 @@ export function createServer() {
 
 export async function start({ port = PORT, host = process.env.HOST || '0.0.0.0', clock = true } = {}) {
   store.load();
-  const key = process.env.REPORTSHIFT_LICENSE_KEY;
+  store.effective(); // a secret's file that cannot be read stops the start with its name, not each report later
+  store.envValue('ADMIN_PASSWORD');
+  const key = store.envValue('REPORTSHIFT_LICENSE_KEY');
   if (key && store.get().license?.key !== key) {
     const r = await license.activate(key);
     if (r.ok) store.update(s => { s.license = r.record; });

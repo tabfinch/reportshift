@@ -21,10 +21,14 @@ export const isPro = () => !!state.overview?.license?.pro;
 // on the server). Only these compete for the free plan's place.
 export const freeSends = sc => !sc.split?.variable && (sc.attach?.data || 'none') === 'none';
 
-// Said wherever a Pro feature is explained: a link to buy while keys are on sale, otherwise when they will be.
+// What a test on the free plan covers of a report that needs Pro (as testDeliveries on the server).
+export const freeTestValues = () => state.overview?.product.freeTestValues;
+
+// Said wherever a Pro feature is explained: links to buy and to the prices while keys are on sale, otherwise when they
+// will be. The prices are on the website only, because an installation can be older than they are.
 export function proOffer() {
   const p = state.overview?.product;
-  if (p?.licensing && p.buyUrl) return externalLink(p.buyUrl, 'Buy ReportShift Pro');
+  if (p?.licensing && p.buyUrl) return h('span', {}, externalLink(p.buyUrl, 'Buy ReportShift Pro'), ' · ', externalLink(`${p.site}#pricing`, 'Prices'));
   return h('span', {}, 'Pro keys go on sale soon.');
 }
 

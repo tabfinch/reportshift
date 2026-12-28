@@ -14,7 +14,7 @@ function defaults() {
   return {
     version: 1,
     admin: { passwordHash: null },
-    grafana: { url: '', token: '', orgId: null, version: null },
+    grafana: { url: '', token: '', orgId: null, version: null, allowInvalidCert: false },
     smtp: { host: '', port: 587, security: 'starttls', user: '', password: '', fromName: 'Reports', fromAddress: '', allowInvalidCert: false },
     branding: { company: '', accent: '#2B4C6F', footer: '', logo: null },
     defaults: { tz: defaultTimeZone(), lang: 'en-US', weekStart: 1, csvSeparator: ',', alertsTo: '' },
@@ -81,26 +81,46 @@ export function getHistory(scheduleId) {
 const ENV = {
   'grafana.url': 'GRAFANA_URL',
   'grafana.token': 'GRAFANA_TOKEN',
+  'grafana.allowInvalidCert': 'GRAFANA_ALLOW_INVALID_CERT',
   'smtp.host': 'SMTP_HOST',
   'smtp.port': 'SMTP_PORT',
   'smtp.security': 'SMTP_SECURITY',
   'smtp.user': 'SMTP_USER',
   'smtp.password': 'SMTP_PASSWORD',
   'smtp.fromAddress': 'SMTP_FROM',
+  'smtp.allowInvalidCert': 'SMTP_ALLOW_INVALID_CERT',
   'license.key': 'REPORTSHIFT_LICENSE_KEY',
 };
 
+// A secret can also come in a file, as Docker and Kubernetes hand them over: GRAFANA_TOKEN_FILE names the file that
+// holds what GRAFANA_TOKEN would. Read each time, so a renewed secret needs no restart.
+const FROM_FILES = new Set(['GRAFANA_TOKEN', 'SMTP_PASSWORD', 'ADMIN_PASSWORD', 'REPORTSHIFT_LICENSE_KEY']);
+
+function fromEnv(name) {
+  if (process.env[name]) return { value: process.env[name], from: name };
+  const file = FROM_FILES.has(name) && process.env[`${name}_FILE`];
+  if (!file) return null;
+  let value;
+  try { value = readFileSync(file, 'utf8').trim(); } catch (e) { throw new Error(`${name}_FILE names ${file}, which cannot be read (${e.code}).`); }
+  // Never taken for "not set": without its password file, the window would let anybody choose the password.
+  if (!value) throw new Error(`${name}_FILE names ${file}, which is empty.`);
+  return { value, from: `${name}_FILE` };
+}
+
+export const envValue = name => fromEnv(name)?.value;
+
 export function envLocked() {
-  return Object.fromEntries(Object.entries(ENV).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v]));
+  return Object.fromEntries(Object.entries(ENV).map(([k, name]) => [k, fromEnv(name)?.from]).filter(([, from]) => from));
 }
 
 export function effective() {
   const s = structuredClone(state);
   for (const [path, name] of Object.entries(ENV)) {
-    const v = process.env[name];
-    if (!v || path.startsWith('license.')) continue;
+    if (path.startsWith('license.')) continue;
+    const v = envValue(name);
+    if (!v) continue;
     const [group, key] = path.split('.');
-    s[group][key] = key === 'port' ? Number(v) : v;
+    s[group][key] = key === 'port' ? Number(v) : key === 'allowInvalidCert' ? /^(1|true|yes)$/i.test(v) : v;
   }
   return s;
 }

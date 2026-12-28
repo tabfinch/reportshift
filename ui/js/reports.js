@@ -15,12 +15,13 @@ function gettingStarted(ov) {
   const grafana = grafanaConnected(ov);
   const steps = [
     { done: grafana, title: 'Connect Grafana', text: 'Grafana’s address and a service account token with the Viewer role.', href: '#/settings/grafana', action: 'Connect Grafana' },
+    // Before mail, because the PDF is what a newcomer came to see and Preview PDF needs no mail server.
+    { done: ov.schedules.length > 0, title: 'Create the first report', text: 'Choose a dashboard and press Preview PDF to see it as a report. Then say who gets it, and when.', href: '#/reports/new', action: 'Create a report', needs: grafana ? null : 'After step 1' },
     { done: mailReady(ov), title: 'Set up mail', text: 'The SMTP server that sends the reports, and the address they come from.', href: '#/settings/mail', action: 'Set up mail' },
-    { done: ov.schedules.length > 0, title: 'Create the first report', text: 'A dashboard, the people who get it, and when.', href: '#/reports/new', action: 'Create a report', needs: grafana ? null : 'After step 1' },
   ];
   if (steps.every(s => s.done)) localStorage.setItem(STARTED_KEY, '1');
   // Once finished, it stays away even if every report is later deleted; the empty list explains itself then.
-  if (localStorage.getItem(STARTED_KEY) && steps[0].done && steps[1].done) return null;
+  if (localStorage.getItem(STARTED_KEY) && grafana && mailReady(ov)) return null;
   const next = steps.find(s => !s.done && !s.needs);
   return h('section', { class: 'panel getting-started', 'aria-labelledby': 'gs-title' },
     h('div', { class: 'panel-head' }, h('h2', { id: 'gs-title' }, 'Getting started'),
@@ -52,8 +53,9 @@ function lastRunCell(sc, ov) {
 
 function whenCell(sc) {
   if (!sc.enabled) return h('div', {}, h('div', { class: 'muted' }, sc.describe), h('div', { class: 'muted' }, 'Off, not sent on schedule'));
+  // No next run for a report the free plan does not send: the hour would pass and nothing would arrive.
   return h('div', {}, h('div', {}, sc.describe),
-    h('div', { class: 'muted' }, sc.nextRunAt ? `Next ${dateTime(sc.nextRunAt, sc.when.tz)}, ${zoneCity(sc.when.tz)} time` : 'Not scheduled'));
+    h('div', { class: 'muted' }, sc.planProblem ? 'No next run on the free plan' : sc.nextRunAt ? `Next ${dateTime(sc.nextRunAt, sc.when.tz)}, ${zoneCity(sc.when.tz)} time` : 'Not scheduled'));
 }
 
 export async function renderReports(main, ctx) {
@@ -171,7 +173,7 @@ export async function renderReports(main, ctx) {
 
   put(main, 
     pageHeader('Reports', { actions: newBtn }),
-    flash ? notice('ok', h('p', { role: 'status' }, flash)) : null,
+    flash ? notice(flash.kind || 'ok', h('p', { role: 'status' }, flash.text || flash)) : null,
     gettingStarted(ov),
     listBox,
     !isPro() && ov.schedules.length ? h('p', { class: 'muted page-foot' }, `Free plan: ${plural(ov.product.freeSchedules, 'scheduled report')}, PDF only. `, h('a', { href: '#/settings/licence' }, 'About Pro')) : null,

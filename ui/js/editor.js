@@ -3,7 +3,7 @@
 // fields they concern and in a list beside the Save button.
 import { h, nextId, debounce, isAbort, put } from './dom.js';
 import { api } from './api.js';
-import { loadOverview, isPro, proOffer, freeSends } from './state.js';
+import { loadOverview, isPro, proOffer, freeSends, freeTestValues, mailReady } from './state.js';
 import { PERIOD_GROUPS, PERIOD_LABELS, dateTime, zoneCity, plural, addresses } from './format.js';
 import { field, input, select, choiceGroup, button, once, notice, progress, announce } from './ui.js';
 import { askTestAddress, sendAndFollow, runOutcome, SLOW_SEND } from './sending.js';
@@ -389,7 +389,7 @@ export async function renderEditor(main, ctx, { id, from }) {
       },
     });
     const parts = [mode.el];
-    if (!pro && draft.split) parts.push(notice('info', h('p', {}, 'On the free plan a report split by a variable is saved but not sent: one PDF per value needs ReportShift Pro. ', proOffer())));
+    if (!pro && draft.split) parts.push(notice('info', h('p', {}, `Sending one PDF per value to these people needs ReportShift Pro. On the free plan you can save this report, open every PDF with Preview PDF and send a test of up to ${freeTestValues()} values to yourself. `, proOffer())));
     if (draft.split) parts.push(splitBlock());
     else {
       const toField = field({ label: 'To', control: toInput2, help: 'Separate addresses with commas.' });
@@ -531,7 +531,7 @@ export async function renderEditor(main, ctx, { id, from }) {
     value: draft.attach.data,
     onChange: v => { draft.attach.data = v; dataNote.hidden = pro || v === 'none'; changed(); },
   });
-  const dataNote = notice('info', h('p', {}, 'On the free plan a report with CSV or Excel files is saved but not sent: table data needs ReportShift Pro. ', proOffer()));
+  const dataNote = notice('info', h('p', {}, 'Sending CSV or Excel files to the recipients needs ReportShift Pro. On the free plan you can save this report and send a test with the files to yourself. ', proOffer()));
   dataNote.hidden = pro || draft.attach.data === 'none';
   const filesTarget = { setError: m => { filesError.textContent = m || ''; filesError.hidden = !m; }, focus: () => pdfBox.focus() };
   const filesError = h('p', { class: 'field-error', hidden: true });
@@ -739,9 +739,12 @@ export async function renderEditor(main, ctx, { id, from }) {
       put(statusBox);
       const sc = await save();
       if (!sc) return;
-      ctx.flash(sc.enabled
-        ? `Saved “${sc.name}”. Next run ${dateTime(sc.nextRunAt, sc.when.tz)}, ${zoneCity(sc.when.tz)} time.`
-        : `Saved “${sc.name}”. It is off, so it is sent only when you send it by hand.`);
+      const next = `${dateTime(sc.nextRunAt, sc.when.tz)}, ${zoneCity(sc.when.tz)} time`;
+      // What the next run needs is said here, before that hour comes.
+      if (!sc.enabled) ctx.flash(`Saved “${sc.name}”. It is off, so it is sent only when you send it by hand.`);
+      else if (sc.planProblem) ctx.flash({ kind: 'warn', text: `Saved “${sc.name}”, but its recipients will not get it on the free plan. ${sc.planProblem}` });
+      else if (!mailReady(ov)) ctx.flash({ kind: 'warn', text: `Saved “${sc.name}”. Set up mail before its first run: ${next}.` });
+      else ctx.flash(`Saved “${sc.name}”. Next run ${next}.`);
       location.hash = '#/reports';
     }, 'Saving…');
   });
@@ -757,6 +760,10 @@ export async function renderEditor(main, ctx, { id, from }) {
   });
 
   testBtn.addEventListener('click', () => once(testBtn, async () => {
+    if (!mailReady(ov)) {
+      put(statusBox, notice('warn', h('p', {}, 'A test goes through your mail server, which is not set up yet. Save the report, then enter the server in ', h('a', { href: '#/settings/mail' }, 'Settings → Mail'), '. Preview PDF works without it.')));
+      return;
+    }
     const to = await askTestAddress({ ...draft, name: draft.name.trim() });
     if (!to) return;
     if (!reportId || dirty()) {
@@ -772,7 +779,9 @@ export async function renderEditor(main, ctx, { id, from }) {
         onProgress: phase => p.set(phase === 'queued' ? 'Waiting for another report to finish' : 'Sending the test'),
       });
       const text = runOutcome(run);
-      put(statusBox, notice(run.status === 'ok' ? 'ok' : 'error', h('p', {}, text, ' ', h('a', { href: `#/history?report=${encodeURIComponent(reportId)}` }, 'See the run'))));
+      const needsPro = !pro && (!freeSends(draft) || countProblem());
+      put(statusBox, notice(run.status === 'ok' ? 'ok' : 'error', h('p', {}, text, ' ', h('a', { href: `#/history?report=${encodeURIComponent(reportId)}` }, 'See the run')),
+        run.status === 'ok' && needsPro ? h('p', {}, 'Sending it to its recipients needs ReportShift Pro. ', proOffer()) : null));
       announce(text);
     } catch (e) {
       if (isAbort(e)) return;

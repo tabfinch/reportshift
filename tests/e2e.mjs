@@ -2,8 +2,8 @@
 // the fixture dashboard, ReportShift's server starts as the container would, it is set up through the same API the
 // window uses, and the reports are read back from the mail a local SMTP server receives: one PDF and one workbook
 // per client, a run started by the clock, a failed run's alert and the window's preview. Then come dashboards with
-// repeated rows, more panels than fit in a window, their own refresh and, in Grafana 13, tabs. Grafana 12 is served from
-// a sub-path.
+// repeated rows, more panels than fit in a window, their own refresh and, in Grafana 13, tabs. Last, without a licence, a
+// test of the client reports. Grafana 12 is served from a sub-path, Grafana 13 over HTTPS with a certificate of its own.
 //
 //   node tests/e2e.mjs [version …]        default: 11.6.16 12.4.17 13.4.0
 //
@@ -18,6 +18,7 @@ import { startSmtpSink } from './support/smtp.mjs';
 import { startReportShift, freePort } from './support/reportshift.mjs';
 import { pdfPages, pdfPictures, readXlsx, showsColour } from './support/files.mjs';
 import { saveServers, saveTabs } from './support/layouts.mjs';
+import { startTlsProxy } from './support/tls.mjs';
 import { partsIn } from '../src/tz.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -85,6 +86,7 @@ async function runVersion(version) {
   const grafana = await startGrafana(version, { port: await freePort(), subPath: version.startsWith('12.') ? '/grafana' : '' });
   const sink = await startSmtpSink();
   const late = await startLatePicture();
+  const tls = version.startsWith('13.') ? await startTlsProxy(grafana.url) : null;
   const now = Date.now();
   const rs = await startReportShift({
     // Pro as a licence check would leave it; the plan rules themselves are covered by the unit tests.
@@ -101,7 +103,11 @@ async function runVersion(version) {
     const noHeader = await fetch(`${rs.base}/api/schedules`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     check(noHeader.status === 403, 'changes without the window\'s header are refused');
 
-    const info = await api('POST', '/api/grafana/test', { url: grafana.url, token: grafana.token, save: true });
+    if (tls) {
+      const refused = await api('POST', '/api/grafana/test', { url: tls.url, token: grafana.token, save: true }).then(() => 'accepted', e => e.data?.error || e.message);
+      check(/certificate .* is not trusted/.test(refused), `a certificate of Grafana's own is refused first: "${refused.slice(0, 90)}…"`);
+    }
+    const info = await api('POST', '/api/grafana/test', { url: tls?.url || grafana.url, token: grafana.token, allowInvalidCert: !!tls, save: true });
     check(info.version === version && info.supported && !info.admin, `the token reaches Grafana ${info.version} as a Viewer, ${info.dashboards} dashboard(s)`);
     await api('PUT', '/api/settings/mail', { host: '127.0.0.1', port: sink.port, security: 'none', fromName: 'Northpeak reports', fromAddress: 'reports@northpeak.example' });
     await api('POST', '/api/settings/mail/test', { to: 'ops@northpeak.example' });
@@ -216,6 +222,23 @@ async function runVersion(version) {
     check(board.attachments.length === 1 && boardPages[0].includes('Daily board summary') && boardPages[0].includes('Client: Halden & Moss'), `the clock sent the daily report at ${new Date(board.receivedAt).toISOString().slice(11, 19)} UTC with its filter on the cover`);
     const after = (await api('GET', '/api/overview')).schedules.find(s => s.id === daily.id);
     check(after.lastRun?.status === 'ok' && after.nextRunAt - Date.now() > 22 * 3600e3, 'the clock recorded the run and moved the next one to tomorrow');
+
+    // The free plan: a report that needs Pro is not sent to its recipients, and a test shows it whole to the person
+    // testing, for the first three of its four clients.
+    await api('DELETE', '/api/license');
+    const split = await api('POST', '/api/schedules', {
+      name: 'Client reports', dashboard: { uid: dash.uid, title: dash.title, folder: dash.folder }, range: { preset: 'prevmonth' }, vars: { region: ['$__all'] },
+      to: 'accounts@northpeak.example', split: { variable: 'client', fallback: 'main', entries: Object.keys(CLIENTS).map(value => ({ value, to: '' })) },
+      attach: { pdf: true, data: 'xlsx' }, when: { freq: 'weekly', days: [1], at: '08:00', tz: TZ },
+    });
+    const blocked = await api('POST', `/api/schedules/${split.id}/send`, { wait: true });
+    check(/needs ReportShift Pro/.test(split.planProblem) && blocked.status === 'blocked', 'without Pro, client reports do not go to their recipients');
+    const tried = await api('POST', `/api/schedules/${split.id}/send`, { wait: true, testTo: 'admin@northpeak.example' });
+    const mine = await sink.waitFor(m => m.to.includes('admin@northpeak.example'), 3, 10000);
+    check(tried.status === 'ok' && mine.length === 3 && mine.every((m, i) => m.to.length === 1 && m.subject.startsWith('[Test] Client reports') && m.subject.includes(Object.keys(CLIENTS)[i])), `a test on the free plan sends the first three clients to the person testing (${mine.length} e-mails)`);
+    check(mine.every(m => m.attachments.map(a => a.filename.split('.').at(-1)).sort().join() === 'pdf,xlsx'), 'each of them with its PDF and its workbook');
+    check((await pdfPages(mine[0].attachments.find(a => a.filename.endsWith('.pdf')).content)).every(p => p.includes('Made with ReportShift')), 'and with the free plan\'s line in the footer');
+    check(!sink.messages.some(m => m.to.includes('accounts@northpeak.example')), 'and nothing reached the recipients');
     console.log(`  Grafana ${version}: passed in ${Math.round((Date.now() - t0) / 1000)} s`);
   } catch (e) {
     console.log(`\n--- ReportShift output ---\n${rs.output().slice(-3000)}`);
@@ -224,6 +247,7 @@ async function runVersion(version) {
     await rs.stop();
     await sink.close();
     late.close();
+    tls?.close();
     await grafana.stop();
   }
 }

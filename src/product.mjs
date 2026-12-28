@@ -13,5 +13,6 @@ export const PRODUCT = {
   support: 'support@tabfinch.com',
   buyUrl: 'https://buy.polar.sh/polar_cl_DeC5o5EjiWMFbkbIAvtLlrF6EhT2tdUeJpjYG3a73bQ',
   polar: { organizationId: '7d39c4b7-3943-4e2e-880c-c0fc495b1bcb', benefitId: '499770b7-3c37-4661-ba4b-b91b3db5e8a2' },
-  free: { schedules: 1 },
+  // testValues: how many values of a split report a test on the free plan covers.
+  free: { schedules: 1, testValues: 3 },
 };

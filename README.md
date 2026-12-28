@@ -23,6 +23,7 @@ One page of a client's monthly report, from a sample with invented companies.
 ```sh
 docker run -d --name reportshift --restart unless-stopped \
   -p 8686:8686 -e TZ=Europe/London -v reportshift-data:/data \
+  --add-host=host.docker.internal:host-gateway \
   ghcr.io/tabfinch/reportshift:1
 ```
 
@@ -30,12 +31,20 @@ or `docker compose up -d` with the [docker-compose.yml](docker-compose.yml) in t
 
 1. Open `http://<host>:8686` and choose the administrator password.
 2. In Grafana, go to **Administration → Users and access → Service accounts**, add a service account with the
-   **Viewer** role and create a token for it. In ReportShift's **Settings → Grafana**, enter Grafana's address
-   as the container sees it (for example `http://grafana:3000` when both run in the same Compose project, not
-   `localhost`) and paste the token.
-3. In **Settings → Mail**, enter your SMTP server and the address reports come from, and send a test.
-4. Create a report: choose the dashboard, its variables, the period (for example *previous month*), the
-   recipients and when it goes out. **Preview PDF** shows exactly what will be sent.
+   **Viewer** role and create a token for it. In ReportShift's **Settings → Grafana**, paste the token and enter
+   Grafana's address as the container sees it:
+
+   | Where Grafana runs | Address |
+   |---|---|
+   | in the same Compose project or Docker network | its service name, `http://grafana:3000` |
+   | on the same machine, outside Docker | `http://host.docker.internal:3000` |
+   | anywhere else | the address you open it at |
+
+   `localhost` does not work: inside a container it is the container itself. If Grafana's certificate comes from your own
+   company, tick **Accept a self-signed certificate**.
+3. Create a report: choose the dashboard and press **Preview PDF**, which shows exactly what will be sent and needs no mail
+   server. Then set the dashboard's variables, the period (for example *previous month*), the recipients and when it goes out.
+4. In **Settings → Mail**, enter your SMTP server and the address reports come from, and send a test.
 
 ### Ready examples
 
@@ -80,7 +89,8 @@ key is checked, once a day, with Polar, which sells it.
 into your network. What you may do with it is in [LICENSE.md](LICENSE.md).
 
 **Can we see Pro before paying?** Yes. On the free plan you can set up a report split by client and open each client's PDF with
-**Preview PDF**. Pro is needed to send them.
+**Preview PDF**. **Send test to me** sends such a report to you as Pro would, Excel and CSV files included, for the first three
+clients. Pro is needed to send it to your clients and on a schedule.
 
 **Can a client see another client's numbers?** Not through the variable: each PDF is printed with only that client's value. But
 a panel whose query ignores the variable shows everybody the same, as in Grafana, and ReportShift does not read your queries.
@@ -112,9 +122,11 @@ which suits configuration management and secrets stores.
 | `GRAFANA_URL`, `GRAFANA_TOKEN` | Grafana's address as the container sees it, and a Viewer service account token |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` | Mail server; security is `starttls` (port 587), `tls` (465) or `none` |
 | `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Login, if the server needs one, and the sender address |
+| `GRAFANA_ALLOW_INVALID_CERT`, `SMTP_ALLOW_INVALID_CERT` | `true` accepts a certificate that no public authority signed |
 | `ADMIN_PASSWORD` | The window's password, instead of choosing one in the window |
 | `REPORTSHIFT_LICENSE_KEY` | Pro licence key |
 | `TZ` | The time zone new reports start in |
+| `GRAFANA_TOKEN_FILE`, `SMTP_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE`, `REPORTSHIFT_LICENSE_KEY_FILE` | A file that holds the secret, such as a Docker secret in `/run/secrets` |
 | `PORT` | The port inside the container, 8686 by default |
 | `HTTPS_PROXY`, `NO_PROXY` | A proxy for the licence check, if the container cannot reach https://api.polar.sh directly; list Grafana and the mail server in `NO_PROXY` |
 
@@ -149,7 +161,8 @@ volume. The files hold the Grafana token and the SMTP password, readable only by
 | "Made with ReportShift" in the footer | yes | no |
 
 With more than one report on, the free plan sends the oldest one it can send: a report split by a variable or with
-CSV or Excel files does not take its place.
+CSV or Excel files does not take its place. A test goes only to the person testing, so it works for every report on the free
+plan: with its CSV or Excel files, and for the first three values of a split.
 
 Pro is a monthly or yearly subscription from https://tabfinch.com/reportshift.html, sold by Polar, which handles
 the payment, the invoice for your company and the tax. Cancel any time in Polar; the key then stops at the end of the paid period.
@@ -160,8 +173,9 @@ alert address gets a daily e-mail about it.
 
 ## Troubleshooting
 
-- **"Cannot reach Grafana"**: the address must work from inside the container. Use the Compose service name or
-  the host's address, and include the sub-path if Grafana is served under one (`root_url`).
+- **"Cannot reach Grafana"**: the address must work from inside the container, see [Start](#start). Include the sub-path if
+  Grafana is served under one (`root_url`). A Grafana on the same machine must also listen on more than `127.0.0.1`, and the
+  machine's firewall must let Docker's networks reach its port.
 - **Panels show "No data" in the PDF but not in the browser**: the service account may lack permission on that
   folder or data source. Open the dashboard while signed in as a Viewer to compare.
 - **Mail is not delivered**: use **Send a test** in Settings → Mail; the error from the server is shown there.

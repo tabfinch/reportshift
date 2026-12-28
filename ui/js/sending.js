@@ -1,7 +1,7 @@
 // Sending a report now, or as a test to one address, and following that run in the history until it ends.
 import { h, sleep } from './dom.js';
 import { api } from './api.js';
-import { state } from './state.js';
+import { state, isPro, freeTestValues } from './state.js';
 import { openDialog, button, field, input, confirmDialog } from './ui.js';
 import { addresses, looksLikeEmail, plural, list, mailError } from './format.js';
 
@@ -11,14 +11,17 @@ function splitLabel(schedule) {
   return schedule.split?.variable || 'value';
 }
 
+const splitEntries = sc => sc.split.entries.filter(e => e.enabled !== false);
+
+// The values of a split report that somebody gets.
+function reachedValues(sc) {
+  const main = addresses(sc.to);
+  return splitEntries(sc).filter(e => addresses(e.to).length || (sc.split.fallback === 'main' && main.length));
+}
+
 // Who a real send reaches, in a few words, for the confirmation.
 export function recipientsSummary(sc) {
-  if (sc.split?.variable) {
-    const entries = sc.split.entries.filter(e => e.enabled !== false);
-    const main = addresses(sc.to);
-    const reached = entries.filter(e => addresses(e.to).length || (sc.split.fallback === 'main' && main.length));
-    return `one e-mail for each ${splitLabel(sc)} with recipients: ${reached.length} of ${plural(entries.length, 'value')}`;
-  }
+  if (sc.split?.variable) return `one e-mail for each ${splitLabel(sc)} with recipients: ${reachedValues(sc).length} of ${plural(splitEntries(sc).length, 'value')}`;
   const to = [...addresses(sc.to), ...addresses(sc.cc)];
   return to.length > 3 ? `${to.slice(0, 2).join(', ')} and ${to.length - 2} more` : list(to);
 }
@@ -45,8 +48,11 @@ export function askTestAddress(sc) {
   const email = input({ type: 'email', value: rememberedTestAddress(), autocomplete: 'email', spellcheck: 'false', autofocus: true });
   const f = field({ label: 'Send the test to', control: email, help: 'Remembered in this browser for the next test.' });
   const formId = `test-form-${Date.now()}`;
+  const cut = !isPro() && sc.split?.variable && reachedValues(sc).length > freeTestValues();
   const perValue = sc.split?.variable
-    ? `You get one e-mail for each ${splitLabel(sc)} that has recipients, instead of them.`
+    ? cut
+      ? `On the free plan you get the e-mails of the first ${freeTestValues()} values of ${splitLabel(sc)} that have recipients, instead of them.`
+      : `You get one e-mail for each ${splitLabel(sc)} that has recipients, instead of them.`
     : 'The report’s recipients get nothing.';
   const form = h('form', { id: formId, class: 'stack', novalidate: true },
     h('p', {}, `The test is the full report, sent only to this address with “[Test]” in the subject. ${perValue}`), f.el);

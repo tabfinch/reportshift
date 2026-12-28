@@ -1,5 +1,19 @@
 # Changes
 
+## 1.1.0
+
+- **Grafana with a certificate of your own**: a Grafana whose HTTPS certificate no public authority signed could not be
+  connected at all. Now **Settings → Grafana** can accept it, as the mail settings could before.
+- **See Pro before you buy it**: on the free plan **Send test to me** now sends any report to you the way Pro would, with its
+  Excel or CSV files, and for the first three values of a report split by a variable.
+- The first PDF comes before the mail settings: **Preview PDF** never needed a mail server, and the first steps now say so.
+- Clearer answers when something does not connect: `localhost` inside a container, http and https mixed up, a name that
+  is not found, a mail server without STARTTLS. Each says what to change.
+- A report that the free plan does not send no longer shows a next run.
+- Secrets can come from files: `GRAFANA_TOKEN_FILE`, `SMTP_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE` and
+  `REPORTSHIFT_LICENSE_KEY_FILE`.
+- The example with made-up data connects itself: choose a password and create a report.
+
 ## 1.0.2
 
 - **CSV files**: a text that begins with `=`, `+` or `-`, such as a ticket titled `=HYPERLINK(…)`, could become a formula or

@@ -38,7 +38,7 @@ export function dashboardUrl(grafana, uid, { from, to, tz, vars = {}, kiosk = tr
 // The token goes only to Grafana's own origin: requests the dashboard makes elsewhere (map tiles, plugin CDNs)
 // never see it.
 async function openPage(browser, grafana, { width, scale = 2, locale = 'en-US' }) {
-  const context = await browser.newContext({ viewport: { width, height: WINDOW_HEIGHT }, deviceScaleFactor: scale, locale, colorScheme: 'light' });
+  const context = await browser.newContext({ viewport: { width, height: WINDOW_HEIGHT }, deviceScaleFactor: scale, locale, colorScheme: 'light', ignoreHTTPSErrors: !!grafana.allowInvalidCert });
   const origin = new URL(grafana.url).origin;
   await context.route('**/*', route => {
     const req = route.request();

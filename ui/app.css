@@ -174,6 +174,7 @@ button.link { padding: 0; border: 0; background: none; color: inherit; text-alig
 .section-result:empty { display: none; }
 .subsection { padding-top: 20px; border-top: 1px solid var(--line); }
 .subsection h3 { margin-bottom: 12px; }
+.subsection .section-result { margin-top: 12px; }
 
 /* ---- Statuses, notices, progress ----------------------------------------------------------------------------- */
 .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 560; }
